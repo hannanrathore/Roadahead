@@ -1,0 +1,6 @@
+{
+  "name": "RoadAhead",
+  "description": "Nationwide Canadian highway travel assistant for discovering upcoming exits, rest areas, fuel, EV charging, and driver services across all 10 provinces and 3 territories.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,180 @@
+name: Generate Canadian Regional OSM Datasets
+
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: 'Region codes to rebuild ("all" or comma-separated e.g. "PE" or "AB,BC,ON")'
+        required: true
+        default: 'all'
+        type: string
+      publish_release:
+        description: 'Manually upload verified artifact to GitHub Release datasets-latest (requires confirm_publish=PUBLISH)'
+        required: false
+        default: false
+        type: boolean
+      confirm_publish:
+        description: 'Type PUBLISH to confirm manual GitHub Release upload (ignored unless publish_release is true)'
+        required: false
+        default: ''
+        type: string
+      base_download_url:
+        description: 'Optional CORS-enabled base URL for manifest downloadUrl entries (leave empty for relative ./<region>.json.gz)'
+        required: false
+        default: ''
+        type: string
+  schedule:
+    # Weekly artifact-only refresh every Sunday at 04:00 UTC (never auto-publishes)
+    - cron: '0 4 * * 0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regional-osm-datasets
+  cancel-in-progress: false
+
+jobs:
+  build-datasets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Install osmium-tool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          osmium --version
+
+      - name: Type-check pipeline scripts
+        run: bun run pipeline:typecheck
+
+      - name: Run automated tests (Phase 6, boundary validation, normalization, routing)
+        run: bun run test
+
+      - name: Validate Geofabrik source URLs (diagnostic report)
+        run: |
+          bunx tsx pipelines/src/validateSources.ts --json > source-validation.json || true
+          bunx tsx pipelines/src/validateSources.ts || true
+
+      - name: Build, validate, and clean temporary PBFs for regional OSM packs
+        env:
+          REGIONS_ARG: ${{ inputs.regions || 'all' }}
+          BASE_DOWNLOAD_URL: ${{ inputs.base_download_url || '' }}
+        run: |
+          EXTRA_FLAG=""
+          if [ -n "${BASE_DOWNLOAD_URL}" ]; then
+            EXTRA_FLAG="--base-download-url=${BASE_DOWNLOAD_URL}"
+          fi
+          bunx tsx pipelines/src/buildRegionalDatasets.ts \
+            --regions="${REGIONS_ARG}" \
+            --cleanup-pbf \
+            --strict \
+            ${EXTRA_FLAG} \
+            --out-dir=pipelines/output
+
+      - name: Strictly verify archive, manifest, ODbL license, and frontend compatibility
+        env:
+          REGIONS_ARG: ${{ inputs.regions || 'all' }}
+        run: |
+          bunx tsx scripts/verifyStagedDatasets.ts \
+            --dir=pipelines/output \
+            --expected-regions="${REGIONS_ARG}"
+
+      - name: Clean remaining temporary cache files
+        if: always()
+        run: rm -rf pipelines/.cache
+
+      - name: Write build summary (including any unavailable extracts)
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+            if (!fs.existsSync("pipelines/output/manifest.json")) {
+              fs.appendFileSync(summaryFile, "## Regional OSM Build\nNo manifest.json was produced.\n");
+              process.exit(0);
+            }
+            const m = JSON.parse(fs.readFileSync("pipelines/output/manifest.json", "utf8"));
+            let md = `## RoadAhead Canadian OSM Datasets (${m.generatedAt})\n\n`;
+            md += `- **License:** ${m.license.id} (${m.license.attribution})\n`;
+            md += `- **Generated Regions:** ${m.availableCount}\n`;
+            md += `- **Unavailable Regions:** ${m.unavailableCount}\n\n`;
+            if (m.regions.length > 0) {
+              md += "| Region | Version | Snapshot | Services | Exits | Gzip Size (KB) |\n|---|---|---|---:|---:|---:|\n";
+              for (const r of m.regions) {
+                md += `| ${r.regionCode} (${r.regionName}) | ${r.datasetVersion} | ${r.snapshotDate} | ${r.recordCount} | ${r.exitCount} | ${(r.byteSize / 1024).toFixed(1)} |\n`;
+              }
+            }
+            if (m.unavailableRegions && m.unavailableRegions.length > 0) {
+              md += "\n### Unavailable Regional Sources\n";
+              for (const u of m.unavailableRegions) {
+                md += `- **${u.regionCode} (${u.regionName})**: ${u.reason} — _Recommended fallback_: ${u.recommendedAlternative}\n`;
+              }
+            }
+            fs.appendFileSync(summaryFile, md);
+          '
+
+      - name: Upload generated datasets as workflow artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roadahead-regional-osm-datasets
+          path: |
+            pipelines/output/*.json.gz
+            pipelines/output/manifest.json
+            pipelines/output/ODbL-LICENSE.txt
+            source-validation.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  publish-release:
+    needs: build-datasets
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.publish_release == true &&
+      inputs.confirm_publish == 'PUBLISH' &&
+      (inputs.regions == '' || inputs.regions == 'all')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download verified dataset artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: roadahead-regional-osm-datasets
+          path: release-assets
+
+      - name: Publish verified 13-region dataset bundle to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view datasets-latest >/dev/null 2>&1; then
+            gh release create datasets-latest \
+              --title "RoadAhead Canadian OSM Regional Datasets (ODbL 1.0)" \
+              --notes "Manually approved 13-region OpenStreetMap extract bundle (ODbL 1.0, © OpenStreetMap contributors)."
+          fi
+          gh release upload datasets-latest \
+            release-assets/*.json.gz \
+            release-assets/manifest.json \
+            release-assets/ODbL-LICENSE.txt \
+            --clobber
