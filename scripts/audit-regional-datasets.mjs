@@ -5,12 +5,11 @@ import zlib from 'node:zlib';
 const INPUT_DIR = process.env.AUDIT_INPUT_DIR || './audit_tmp';
 const OUTPUT_DIR = process.env.AUDIT_OUTPUT_DIR || './audit_reports';
 
-// Expected 13 Canadian provinces/territories from your build summary
 const EXPECTED_REGIONS = [
   'ab', 'bc', 'mb', 'nb', 'nl', 'ns', 'nt', 'nu', 'on', 'pe', 'qc', 'sk', 'yt'
 ];
 
-// Approximate bounding boxes [minLat, maxLat, minLon, maxLon] for quick boundary sanity checks
+// Approximate bounding boxes [minLat, maxLat, minLon, maxLon] for quick sanity checks
 const REGION_BBOX = {
   ab: [48.99, 60.01, -120.01, -109.99],
   bc: [48.29, 60.01, -139.07, -114.03],
@@ -35,15 +34,19 @@ const PHASE_6_CATEGORIES = [
 
 const report = {
   generatedAt: new Date().toISOString(),
+  schemaVersion: 'roadahead-audit-v2',
   summary: {
     regionsAudited: 0,
-    totalServices: 0,
+    totalLocations: 0,
     totalExits: 0,
+    totalInvalidCoords: 0,
+    totalExitsWithHighwayRef: 0,
+    totalExitsMissingHighwayRef: 0,
     errors: 0,
     warnings: 0,
     qualityIssues: 0
   },
-  issues: [], // { severity: 'ERROR' | 'WARNING' | 'QUALITY', region, check, message }
+  issues: [],
   regions: {}
 };
 
@@ -64,164 +67,183 @@ function walkFiles(dir) {
   return results;
 }
 
-function isValidCoord(lat, lon) {
-  return typeof lat === 'number' && typeof lon === 'number' &&
-    !Number.isNaN(lat) && !Number.isNaN(lon) &&
-    lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+function extractCoords(record) {
+  if (record?.coordinates && typeof record.coordinates === 'object') {
+    return { lat: record.coordinates.lat, lng: record.coordinates.lng };
+  }
+  return { lat: record?.lat, lng: record?.lng ?? record?.lon };
+}
+
+function isValidCoord(lat, lng) {
+  return typeof lat === 'number' && typeof lng === 'number' &&
+    !Number.isNaN(lat) && !Number.isNaN(lng) &&
+    lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
 function runAudit() {
   const allFiles = walkFiles(INPUT_DIR);
 
-  // 1 & 2. Locate manifest and validate presence
-  const manifestPath = allFiles.find((f) => path.basename(f).toLowerCase().includes('manifest') && f.endsWith('.json'));
+  // 1 & 2. Locate and validate manifest.json
+  const manifestPath = allFiles.find((f) => path.basename(f).toLowerCase() === 'manifest.json');
   let manifest = null;
   if (!manifestPath) {
-    addIssue('WARNING', 'global', 'manifest', 'No top-level manifest.json found in artifact.');
+    addIssue('WARNING', 'global', 'manifest', 'manifest.json not found in artifact.');
   } else {
     try {
       manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-      const licenseStr = JSON.stringify(manifest).toLowerCase();
-      // 10. ODbL licensing & provenance check
-      if (!licenseStr.includes('odbl') || !licenseStr.includes('openstreetmap')) {
-        addIssue('WARNING', 'global', 'provenance', 'Manifest may be missing explicit ODbL-1.0 or OpenStreetMap attribution.');
+      const manifestText = JSON.stringify(manifest).toLowerCase();
+      if (!manifestText.includes('odbl') || !manifestText.includes('openstreetmap')) {
+        addIssue('WARNING', 'global', 'provenance', 'manifest.json may be missing explicit ODbL or OpenStreetMap attribution.');
       }
     } catch (err) {
       addIssue('ERROR', 'global', 'manifest', `Failed to parse manifest.json: ${err.message}`);
     }
   }
 
-  // Group .json.gz / .json files by region code
-  const regionFiles = allFiles.filter((f) => f.endsWith('.json.gz') || (f.endsWith('.json') && f !== manifestPath));
-
   for (const region of EXPECTED_REGIONS) {
-    const matches = regionFiles.filter((f) => path.basename(f).toLowerCase().includes(region));
-    if (matches.length === 0) {
-      addIssue('ERROR', region, 'archive_integrity', `Missing dataset file for region: ${region.toUpperCase()}`);
+    // Exact filename match prevents substring bugs (e.g. "on" matching another file)
+    const filePath = allFiles.find((f) => path.basename(f).toLowerCase() === `${region}.json.gz`);
+    if (!filePath) {
+      addIssue('ERROR', region, 'archive_integrity', `Missing ${region}.json.gz archive.`);
       continue;
     }
 
-    const filePath = matches[0];
-    let data = null;
-
-    // 1. Archive integrity & decompression
+    let data;
     try {
       const raw = fs.readFileSync(filePath);
-      const text = filePath.endsWith('.gz') ? zlib.gunzipSync(raw).toString('utf8') : raw.toString('utf8');
+      const text = zlib.gunzipSync(raw).toString('utf8');
       data = JSON.parse(text);
     } catch (err) {
-      addIssue('ERROR', region, 'archive_integrity', `Decompression or JSON parse failed for ${path.basename(filePath)}: ${err.message}`);
+      addIssue('ERROR', region, 'archive_integrity', `Decompression/JSON parse failed for ${region}.json.gz: ${err.message}`);
       continue;
     }
 
     report.summary.regionsAudited++;
-    const services = Array.isArray(data.services) ? data.services : (Array.isArray(data.records) ? data.records : []);
+
+    // 10. ODbL & provenance fields check on each regional file
+    if (!data.license || !data.attribution || !data.derivedDatabaseNotice) {
+      addIssue('WARNING', region, 'provenance', `${region.toUpperCase()} is missing license, attribution or derivedDatabaseNotice metadata.`);
+    }
+
+    const locations = Array.isArray(data.locations) ? data.locations : [];
     const exits = Array.isArray(data.exits) ? data.exits : [];
 
-    report.summary.totalServices += services.length;
+    report.summary.totalLocations += locations.length;
     report.summary.totalExits += exits.length;
 
     const categoryCounts = {};
     const phase6Counts = Object.fromEntries(PHASE_6_CATEGORIES.map((c) => [c, 0]));
     const seenIds = new Set();
     const seenCoords = new Set();
+
     let invalidCoords = 0;
     let outOfBounds = 0;
     let duplicateIds = 0;
     let possibleDupLocations = 0;
     let missingName = 0;
     let missingCategory = 0;
-    let exitsMissingRef = 0;
+    let exitsWithHighwayRef = 0;
+    let exitsMissingHighwayRef = 0;
+    let exitsWithExitRef = 0;
 
     const bbox = REGION_BBOX[region];
 
-    // 3-7 & 9. Audit service records
-    for (const item of services) {
-      const cat = (item.category || item.type || 'unknown').toLowerCase();
+    // Audit location/service records
+    for (const item of locations) {
+      const cat = (item.category || 'unknown').toLowerCase();
       categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
 
       if (PHASE_6_CATEGORIES.includes(cat)) {
         phase6Counts[cat]++;
       }
 
-      if (!item.category && !item.type) missingCategory++;
+      if (!item.category) missingCategory++;
       if (!item.name || String(item.name).trim() === '') missingName++;
 
-      // Duplicate ID check
       if (item.id) {
         if (seenIds.has(item.id)) duplicateIds++;
         else seenIds.add(item.id);
       }
 
-      // Coordinate & boundary check
-      const lat = item.lat ?? item.latitude;
-      const lon = item.lon ?? item.lng ?? item.longitude;
-      if (!isValidCoord(lat, lon)) {
+      const { lat, lng } = extractCoords(item);
+      if (!isValidCoord(lat, lng)) {
         invalidCoords++;
       } else {
-        if (bbox && (lat < bbox[0] || lat > bbox[1] || lon < bbox[2] || lon > bbox[3])) {
+        if (bbox && (lat < bbox[0] || lat > bbox[1] || lng < bbox[2] || lng > bbox[3])) {
           outOfBounds++;
         }
-        const coordKey = `${lat.toFixed(5)},${lon.toFixed(5)},${cat}`;
+        const coordKey = `${lat.toFixed(5)},${lng.toFixed(5)},${cat}`;
         if (seenCoords.has(coordKey)) possibleDupLocations++;
         else seenCoords.add(coordKey);
       }
     }
 
-    // 8. Audit highway exit records
+    // Audit highway exit records
     for (const ex of exits) {
-      const lat = ex.lat ?? ex.latitude;
-      const lon = ex.lon ?? ex.lng ?? ex.longitude;
-      if (!isValidCoord(lat, lon)) invalidCoords++;
-      if (!ex.ref && !ex.highway && !ex.exit_ref) exitsMissingRef++;
+      const { lat, lng } = extractCoords(ex);
+      if (!isValidCoord(lat, lng)) invalidCoords++;
+
+      if (ex.exitRef) exitsWithExitRef++;
+      const hasHighwayRef = Boolean(ex.highwayRef && String(ex.highwayRef).trim() !== '');
+      if (hasHighwayRef) exitsWithHighwayRef++;
+      else exitsMissingHighwayRef++;
     }
 
-    // Categorize findings
+    report.summary.totalInvalidCoords += invalidCoords;
+    report.summary.totalExitsWithHighwayRef += exitsWithHighwayRef;
+    report.summary.totalExitsMissingHighwayRef += exitsMissingHighwayRef;
+
     if (invalidCoords > 0) addIssue('ERROR', region, 'coordinates', `${invalidCoords} records have missing or invalid coordinates.`);
     if (duplicateIds > 0) addIssue('ERROR', region, 'duplicates', `${duplicateIds} duplicate record IDs detected.`);
+    if (missingCategory > 0) addIssue('ERROR', region, 'attributes', `${missingCategory} location records are missing a category.`);
     if (outOfBounds > 0) addIssue('WARNING', region, 'boundaries', `${outOfBounds} records fall outside approximate ${region.toUpperCase()} bounding box.`);
-    if (possibleDupLocations > 0) addIssue('QUALITY', region, 'duplicates', `${possibleDupLocations} possible duplicate locations (same rounded lat/lon + category).`);
-    if (missingName > 0) addIssue('QUALITY', region, 'attributes', `${missingName} service records are missing a name.`);
-    if (exits.length > 0 && exitsMissingRef > 0) addIssue('QUALITY', region, 'highway_exits', `${exitsMissingRef}/${exits.length} exits are missing a highway reference.`);
+    if (possibleDupLocations > 0) addIssue('QUALITY', region, 'duplicates', `${possibleDupLocations} possible duplicate locations (same rounded lat/lng + category).`);
+    if (missingName > 0) addIssue('QUALITY', region, 'attributes', `${missingName} location records are missing a name.`);
+    if (exits.length > 0 && exitsMissingHighwayRef > 0) {
+      addIssue('QUALITY', region, 'highway_exits', `${exitsMissingHighwayRef}/${exits.length} exits have null highwayRef (often OSM noref=yes junctions).`);
+    }
 
     report.regions[region] = {
       file: path.basename(filePath),
-      version: data.version || data.snapshot || 'unknown',
-      serviceCount: services.length,
-      exitCount: exits.length,
+      datasetVersion: data.datasetVersion || 'unknown',
+      snapshotDate: data.snapshotDate || 'unknown',
+      locations: locations.length,
+      exits: exits.length,
+      exitsWithHighwayRef,
+      exitsMissingHighwayRef,
+      exitsWithExitRef,
       invalidCoords,
       outOfBounds,
       duplicateIds,
       possibleDupLocations,
       missingName,
       missingCategory,
-      exitsMissingRef,
       categoryCounts,
       phase6Counts
     };
   }
 
-  // Write JSON report
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   fs.writeFileSync(
     path.join(OUTPUT_DIR, 'DATASET_AUDIT_REPORT.json'),
     JSON.stringify(report, null, 2)
   );
 
-  // Write concise Markdown report
   const md = [
-    `# RoadAhead Dataset Audit Report`,
+    `# RoadAhead Dataset Audit Report (v2 - Schema Corrected)`,
     ``,
     `**Generated:** ${report.generatedAt}`,
     `**Regions Audited:** ${report.summary.regionsAudited} / 13`,
-    `**Total Services:** ${report.summary.totalServices.toLocaleString()} | **Total Exits:** ${report.summary.totalExits.toLocaleString()}`,
+    `**Total Locations:** ${report.summary.totalLocations.toLocaleString()} | **Total Exits:** ${report.summary.totalExits.toLocaleString()}`,
+    `**Invalid Coords:** ${report.summary.totalInvalidCoords} | **Exits With highwayRef:** ${report.summary.totalExitsWithHighwayRef.toLocaleString()} / ${report.summary.totalExits.toLocaleString()}`,
     `**Findings:** ${report.summary.errors} Errors | ${report.summary.warnings} Warnings | ${report.summary.qualityIssues} Quality Issues`,
     ``,
     `## Regional Summary`,
     ``,
-    `| Region | Services | Exits | Invalid Coords | Out of Bounds | Dup IDs | Missing Name |`,
-    `| :--- | ---: | ---: | ---: | ---: | ---: | ---: |`,
+    `| Region | Locations | Exits | Exits w/ HwyRef | Invalid Coords | Out of Bounds | Dup IDs | Missing Name |`,
+    `| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |`,
     ...Object.entries(report.regions).map(([r, s]) =>
-      `| ${r.toUpperCase()} | ${s.serviceCount} | ${s.exitCount} | ${s.invalidCoords} | ${s.outOfBounds} | ${s.duplicateIds} | ${s.missingName} |`
+      `| ${r.toUpperCase()} | ${s.locations.toLocaleString()} | ${s.exits.toLocaleString()} | ${s.exitsWithHighwayRef.toLocaleString()} | ${s.invalidCoords} | ${s.outOfBounds} | ${s.duplicateIds} | ${s.missingName.toLocaleString()} |`
     ),
     ``,
     `## Issues Requiring Attention`,
