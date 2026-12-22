@@ -38,6 +38,11 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/roadahead-audit
 
+      - name: Inspect actual schema (AB, BC, ON, QC)
+        env:
+          AUDIT_INPUT_DIR: ${{ runner.temp }}/roadahead-audit
+        run: node scripts/inspect-schema.mjs
+        
       - name: Run read-only dataset audit script
         env:
           AUDIT_INPUT_DIR: ${{ runner.temp }}/roadahead-audit
