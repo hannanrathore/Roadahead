@@ -1,0 +1,293 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-23T08:15:00-08:00",
+  "investigationMode": "investigation_only_no_modifications",
+  "sourceArtifact": {
+    "targetRunId": "50920911899",
+    "artifactName": "roadahead-regional-osm-datasets",
+    "artifactDigest": null,
+    "artifactAccessibleInWorkspace": false,
+    "blockerReason": "No downloaded artifact from run 50920911899 exists in this workspace (no audit-input/, audit-reports/, pipelines/output/, or pipelines/.cache/). This container also has no .git directory, no gh CLI, and no GitHub repository identifier/token to fetch the artifact.",
+    "baselineSubstitutionApplied": false,
+    "workspaceBaselinePresentNote": "Only the older Phase 5D public/datasets/ baseline (generatedAt 2026-12-19T02:00:44.348Z, 7 core categories + motorway_junction, 17 boundary warnings) exists locally. Per strict safeguards, it was NOT substituted for run 50920911899."
+  },
+  "safeguardsVerified": {
+    "publicDatasetsModified": false,
+    "datasetsRegenerated": false,
+    "extractionOrNormalizationModified": false,
+    "releasesPublished": false,
+    "recordsDeletedMergedOrRewritten": false,
+    "missingValuesInvented": false,
+    "newWorkflowTriggered": false
+  },
+  "sections": {
+    "boundaryWarnings": {
+      "status": "blocked_missing_phase6_artifact",
+      "reportedTotalInRun50920911899": 37,
+      "reportedCountsByRegion": {
+        "MB": 2,
+        "NS": 17,
+        "QC": 7,
+        "SK": 6,
+        "YT": 5
+      },
+      "authoritativeValidator": {
+        "file": "src/data/regionBoundsValidation.ts",
+        "toleranceDeg": 0.25,
+        "toleranceAxisBehavior": "flat degree tolerance on both latitude and longitude",
+        "sharedBy": [
+          "src/data/canadianRegions.ts",
+          "pipelines/config/regions.ts",
+          "pipelines/src/normalizeOsm.ts",
+          "pipelines/src/validatePack.ts",
+          "src/services/datasets/regionalDatasetManager.ts"
+        ],
+        "regionBounds": {
+          "MB": { "south": 48.99, "west": -102.01, "north": 60.0, "east": -88.98 },
+          "NS": { "south": 43.38, "west": -66.39, "north": 47.04, "east": -59.68 },
+          "QC": { "south": 44.99, "west": -79.77, "north": 62.58, "east": -57.1 },
+          "SK": { "south": 48.99, "west": -110.01, "north": 60.0, "east": -101.36 },
+          "YT": { "south": 60.0, "west": -141.0, "north": 69.65, "east": -123.8 }
+        },
+        "guaranteedUpperBoundForWarnings": "Any record accepted by normalizeOsm.ts and validatePack.ts must satisfy dLatDeg <= 0.25 && dLngDeg <= 0.25. Strict-box warnings (0 < maxOffsetDeg <= 0.25) are NOT confirmed out-of-region errors."
+      },
+      "inspectedRecordCount": 0,
+      "records": []
+    },
+    "possibleDuplicates": {
+      "status": "blocked_missing_phase6_artifact",
+      "reportedCountInRun50920911899": 95,
+      "countUnit": "unverified",
+      "countUnitExplanation": "Cannot verify whether the external Audit v2 figure of 95 represents groups, pairs, or individual records because neither the run 50920911899 artifact nor that external audit script is present in this workspace. Note: scripts/auditArtifactDataset.ts reports both group counts and per-group member counts when run against the artifact.",
+      "existingDeduplicationRules": {
+        "file": "src/services/stopDeduplication.ts",
+        "preservesGenericOrUnnamedRecords": true,
+        "preservesOppositeDirections": true,
+        "preservesConflictingStreetAddresses": true,
+        "preservesSameTypeEvPedestals": true,
+        "preservesSameTypeOutdoorPoints": [
+          "drinking_water",
+          "shower",
+          "playground",
+          "viewpoint",
+          "picnic_site (subcategory=picnic_table)"
+        ]
+      },
+      "inspectedGroupCount": 0,
+      "groups": []
+    },
+    "missingHighwayRefExits": {
+      "status": "blocked_missing_phase6_artifact",
+      "reportedCountInRun50920911899": 2065,
+      "verifiedNormalizationLogic": {
+        "file": "pipelines/src/normalizeOsm.ts",
+        "explicitHighwayRefSources": [
+          "osmTags['highway:ref']",
+          "osmTags.highway_ref",
+          "osmTags['addr:street']"
+        ],
+        "exitNumberField": "exitRef",
+        "exitNumberSources": [
+          "osmTags.ref",
+          "osmTags['junction:ref']"
+        ],
+        "wayRelationInferenceRule": "Assigns highwayRef (exitHighwaySource='osm_way_relation') only when attached highway=motorway,trunk ways and type=route,route=road relations resolve to exactly 1 normalized ref after ignoring secondary banner tokens (TCH, RTC, Yellowhead) when a numbered ref exists. Otherwise leaves highwayRef=null and records roadahead:candidate_highway_refs.",
+        "safeRecoveryPolicy": "Never guess highwayRef when multiple candidate refs remain or source tags lack an unambiguous reference."
+      },
+      "baselineComparisonNote": "The excluded local public/datasets/ baseline happens to share the same aggregate exit count (6,748 total / 4,683 with highwayRef / 2,065 missing), but run 50920911899 exit IDs and tags were NOT verified from that baseline.",
+      "inspectedExitCount": 0,
+      "classificationCounts": null,
+      "exits": []
+    },
+    "categoryAuditMapping": {
+      "status": "verified_from_source_code",
+      "artifactCountsStatus": "blocked_missing_phase6_artifact",
+      "rootCauseOfZeroCounts": "External audit queried raw OpenStreetMap tag values ('toilets', 'showers', 'camp_site') instead of RoadAhead's canonical ServiceCategory identifiers ('washroom', 'shower', 'campsite'). The pipeline and UI consistently use the canonical ServiceCategory identifiers.",
+      "auditScriptStatus": "scripts/auditArtifactDataset.ts already queries the canonical ServiceCategory keys ('washroom', 'shower', 'campsite', 'drinking_water', 'beach', 'park', 'viewpoint', 'picnic_site', 'attraction', 'playground').",
+      "categoryMapping": [
+        {
+          "reviewLabel": "Toilets / washrooms",
+          "canonicalCategory": "washroom",
+          "wrongAuditKey": "toilets",
+          "osmSourceTags": ["amenity=toilets"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["public_toilets"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": true,
+          "exposedInLandingPageStats": true,
+          "exposedInJourneyAlerts": true,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Drinking water",
+          "canonicalCategory": "drinking_water",
+          "wrongAuditKey": null,
+          "osmSourceTags": ["amenity=drinking_water", "man_made=water_tap (excluding non-potable)"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["drinking_water", "water_tap"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Showers",
+          "canonicalCategory": "shower",
+          "wrongAuditKey": "showers",
+          "osmSourceTags": ["amenity=shower"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["public_shower"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Beaches",
+          "canonicalCategory": "beach",
+          "wrongAuditKey": null,
+          "osmSourceTags": ["natural=beach (excluding unnamed fixme raised_beach)", "leisure=beach_resort"],
+          "osmiumFilterScope": "nwr (natural=beach), nw (leisure=beach_resort)",
+          "subcategoryValues": ["beach", "beach_resort"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Parks",
+          "canonicalCategory": "park",
+          "wrongAuditKey": null,
+          "osmSourceTags": ["leisure=park", "leisure=nature_reserve", "boundary=national_park"],
+          "osmiumFilterScope": "nwr",
+          "subcategoryValues": ["park", "nature_reserve", "national_park"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Viewpoints",
+          "canonicalCategory": "viewpoint",
+          "wrongAuditKey": null,
+          "osmSourceTags": ["tourism=viewpoint"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["viewpoint"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Picnic sites",
+          "canonicalCategory": "picnic_site",
+          "wrongAuditKey": null,
+          "osmSourceTags": ["tourism=picnic_site", "amenity=shelter + shelter_type=picnic_shelter", "leisure=picnic_table"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["picnic_site", "picnic_shelter", "picnic_table"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Attractions",
+          "canonicalCategory": "attraction",
+          "wrongAuditKey": null,
+          "osmSourceTags": ["tourism=attraction"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["attraction"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Campsites",
+          "canonicalCategory": "campsite",
+          "wrongAuditKey": "camp_site",
+          "osmSourceTags": ["tourism=camp_site", "tourism=caravan_site"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["camp_site", "caravan_site"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        },
+        {
+          "reviewLabel": "Playgrounds",
+          "canonicalCategory": "playground",
+          "wrongAuditKey": null,
+          "osmSourceTags": ["leisure=playground"],
+          "osmiumFilterScope": "nw",
+          "subcategoryValues": ["playground"],
+          "exposedInOfflinePackAndUi": true,
+          "exposedInOverpassLiveFallback": false,
+          "exposedInLandingPageStats": false,
+          "exposedInJourneyAlerts": false,
+          "run50920911899CountBeforeAuditFix": null,
+          "run50920911899CountAfterAuditFix": null
+        }
+      ],
+      "additionalCodeFindings": [
+        {
+          "severity": "medium",
+          "area": "src/services/providers/overpassPoiService.ts",
+          "finding": "classifyElementCategory() (lines 191-214) and Overpass queries (lines 1468, 1533, 1544) only cover the 7 core categories and do not query/classify the 9 Phase 6 categories during live Overpass fallback, even though defaultCategoryName() defines all 16 categories."
+        },
+        {
+          "severity": "low",
+          "area": "pipelines/src/buildRegionalDatasets.ts",
+          "finding": "Line 258 osmium tags-filter omits 'cafe' from nw/amenity=..., even though normalizeOsm.ts line 359 classifies tags.amenity === 'cafe' as 'restaurant'. (Not one of the 9 new Phase 6 categories.)"
+        },
+        {
+          "severity": "low",
+          "area": "pipelines/src/buildRegionalDatasets.ts",
+          "finding": "Lines 258-262 use nw/ (nodes and ways only) for camp_site, caravan_site, picnic_site, viewpoint, attraction, toilets, shower, drinking_water, playground, and beach_resort; multipolygon relations for those tags are not extracted."
+        },
+        {
+          "severity": "informational",
+          "area": "src/components/views/LandingPage.tsx and SettingsView.tsx",
+          "finding": "Landing page category stats and live journey alert category toggles currently aggregate/list only the 7 core highway categories."
+        }
+      ]
+    }
+  },
+  "confirmedFindings": [
+    "The 'toilets', 'showers', and 'camp_site' zero-count discrepancy is an audit/reporting key mismatch against raw OSM tags; the pipeline and offline UI consistently use canonical ServiceCategory values 'washroom', 'shower', and 'campsite'.",
+    "All 16 canonical ServiceCategory values are wired end-to-end across src/types/roadahead.ts, regionalDatasetManager.ts, locationService.ts, CategoryIcon.tsx, CategoryFilterBar.tsx, MapExploreView.tsx, and routeIntelligence.ts.",
+    "scripts/auditArtifactDataset.ts already uses the canonical ServiceCategory keys (not raw OSM tags).",
+    "src/services/providers/overpassPoiService.ts only queries/classifies the 7 core categories during live Overpass fallback and does not include the 9 new Phase 6 categories.",
+    "pipelines/src/buildRegionalDatasets.ts line 258 omits 'cafe' from the amenity tags-filter even though normalizeOsm.ts classifies amenity=cafe.",
+    "The regional bounds validator (src/data/regionBoundsValidation.ts) enforces a single flat 0.25-degree tolerance shared across pipeline and frontend; any warning-level record inside the artifact is guaranteed to be within 0.25 degrees."
+  ],
+  "recommendedCorrections": [
+    "Sync and run .github/workflows/audit-regional-datasets.yml against run 50920911899 to produce exact record-level JSON/MD outputs (artifact digest, all 37 boundary warnings, all 95 duplicate candidates, all 2,065 missing highwayRef exits, and true canonical counts for all 16 categories).",
+    "Ensure any external audit scripts map OSM source tags to canonical RoadAhead ServiceCategory keys ('washroom', 'shower', 'campsite') instead of renaming application categories.",
+    "After reviewing the real run 50920911899 audit output, decide separately whether to extend overpassPoiService.ts to the 9 Phase 6 categories and whether to include 'cafe' in buildRegionalDatasets.ts on a future regeneration."
+  ],
+  "unresolvedQuestions": [
+    "Exact GitHub artifact digest, combined SHA-256, and per-region checksums for run 50920911899 (roadahead-regional-osm-datasets).",
+    "Record-level identity, coordinates, boundary offsets, and legitimacy of all 37 boundary warnings (MB: 2, NS: 17, QC: 7, SK: 6, YT: 5) in run 50920911899.",
+    "Exact unit (groups vs pairs vs individual records), record IDs, OSM tags, and classifications for all 95 possible duplicate candidates in run 50920911899.",
+    "Exact breakdown of the 2,065 exits missing highwayRef in run 50920911899 across noref=yes, roadahead:candidate_highway_refs, highway:name, exitRef, destination, and bare junctions, and which (if any) have safely recoverable refs.",
+    "Exact run 50920911899 counts for all 10 Phase 6 review categories (before vs after fixing external audit key mapping)."
+  ]
+}

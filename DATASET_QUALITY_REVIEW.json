@@ -1,0 +1,1949 @@
+{
+  "generatedAt": "2026-12-22T22:06:29.308Z",
+  "auditReference": {
+    "reportedAuditV2Totals": {
+      "locations": 260858,
+      "exits": 6748,
+      "invalidCoordinates": 0,
+      "duplicateIds": 0,
+      "missingNames": 0,
+      "exitsWithHighwayRef": 4683,
+      "exitsWithoutHighwayRef": 2065,
+      "approximateBoundingBoxWarnings": 30,
+      "possibleDuplicateLocations": 95
+    },
+    "workspaceDataAvailability": {
+      "auditV2Phase6BundlePresent": false,
+      "presentDatasetPath": "public/datasets/",
+      "presentDatasetDescription": "Phase 5D baseline (13 regional packs, 2026-12-19): 96,277 locations + 6,748 exits = 103,025 records.",
+      "missingFromWorkspace": [
+        "Phase 6 Audit v2 260,858-location regional .json.gz packs (not synced into pipelines/output/ or public/datasets/)",
+        "Raw Audit v2 JSON/report listing the 30 flagged records and 95 possible duplicate pairs"
+      ],
+      "exactMatchVerified": {
+        "exitsCountMatchesAuditV2": true,
+        "exitsWithHighwayRefMatchesAuditV2": true,
+        "exitsWithoutHighwayRefMatchesAuditV2": true
+      }
+    }
+  },
+  "boundaryWarningsReview": {
+    "authoritativeToleranceDeg": 0.25,
+    "auditV2ReportedCount": 30,
+    "analyzedFromWorkspaceBaselineCount": 17,
+    "uninspectedFromPhase6BundleCount": 13,
+    "baselineAllPassAuthoritative025Tolerance": true,
+    "baselineWarningRecords": [
+      {
+        "id": "osm-node-13302983005",
+        "name": "TDC Cardlock",
+        "category": "fuel",
+        "region": "AB",
+        "coordinates": {
+          "lat": 60.000582,
+          "lng": -111.88074
+        },
+        "offsetOutsideStrictBoxDeg": 0.000582,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "AB",
+          "NT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      },
+      {
+        "id": "osm-node-2129769207",
+        "name": "Public Washroom",
+        "category": "washroom",
+        "region": "AB",
+        "coordinates": {
+          "lat": 60.00159,
+          "lng": -116.980909
+        },
+        "offsetOutsideStrictBoxDeg": 0.00159,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "AB",
+          "NT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      },
+      {
+        "id": "osm-way-1133522639",
+        "name": "Highway Rest Area",
+        "category": "rest_area",
+        "region": "AB",
+        "coordinates": {
+          "lat": 55.481164,
+          "lng": -120.002738
+        },
+        "offsetOutsideStrictBoxDeg": 0.002738,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "BC"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-way-255497892",
+        "name": "Anna's Restaurant",
+        "category": "restaurant",
+        "region": "AB",
+        "coordinates": {
+          "lat": 60.001427,
+          "lng": -111.881608
+        },
+        "offsetOutsideStrictBoxDeg": 0.001427,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "AB",
+          "NT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      },
+      {
+        "id": "osm-node-12392104803",
+        "name": "FLO",
+        "category": "ev_charging",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.004555,
+          "lng": -131.188381
+        },
+        "offsetOutsideStrictBoxDeg": 0.004555,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-node-13062612151",
+        "name": "Public Washroom",
+        "category": "washroom",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.002182,
+          "lng": -133.795505
+        },
+        "offsetOutsideStrictBoxDeg": 0.002182,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-node-13073356184",
+        "name": "Public Washroom",
+        "category": "washroom",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.0056,
+          "lng": -128.552719
+        },
+        "offsetOutsideStrictBoxDeg": 0.0056,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-node-3099920914",
+        "name": "Public Washroom",
+        "category": "washroom",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.005657,
+          "lng": -128.552825
+        },
+        "offsetOutsideStrictBoxDeg": 0.005657,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-way-1005991138",
+        "name": "Highway Motel",
+        "category": "hotel",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.003038,
+          "lng": -127.922236
+        },
+        "offsetOutsideStrictBoxDeg": 0.003038,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-way-1421774440",
+        "name": "BC Border Rest Area",
+        "category": "rest_area",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.001842,
+          "lng": -133.795254
+        },
+        "offsetOutsideStrictBoxDeg": 0.001842,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "BC",
+          "YT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      },
+      {
+        "id": "osm-way-1515700714",
+        "name": "Contact Creek Services",
+        "category": "rest_area",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.006023,
+          "lng": -127.773689
+        },
+        "offsetOutsideStrictBoxDeg": 0.006023,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-way-305370635",
+        "name": "Watson Lake Rest Area",
+        "category": "rest_area",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.005089,
+          "lng": -128.551372
+        },
+        "offsetOutsideStrictBoxDeg": 0.005089,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "neighbouring_region_border_buffer"
+      },
+      {
+        "id": "osm-way-314207070",
+        "name": "Highway Rest Area",
+        "category": "rest_area",
+        "region": "BC",
+        "coordinates": {
+          "lat": 60.001421,
+          "lng": -122.934292
+        },
+        "offsetOutsideStrictBoxDeg": 0.001421,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "BC",
+          "NT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      },
+      {
+        "id": "exit-node-77305396",
+        "name": "Exit 215",
+        "category": "motorway_junction",
+        "region": "MB",
+        "coordinates": {
+          "lat": 48.974268,
+          "lng": -97.256704
+        },
+        "offsetOutsideStrictBoxDeg": 0.015732,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [],
+        "classification": "near_border_outside_simplified_polygon"
+      },
+      {
+        "id": "osm-node-10975531244",
+        "name": "Public Washroom",
+        "category": "washroom",
+        "region": "YT",
+        "coordinates": {
+          "lat": 59.998651,
+          "lng": -129.053991
+        },
+        "offsetOutsideStrictBoxDeg": 0.001349,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "BC",
+          "YT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      },
+      {
+        "id": "osm-way-1282709271",
+        "name": "Border Rest Area",
+        "category": "rest_area",
+        "region": "YT",
+        "coordinates": {
+          "lat": 59.998357,
+          "lng": -129.054095
+        },
+        "offsetOutsideStrictBoxDeg": 0.001643,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "BC",
+          "YT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      },
+      {
+        "id": "osm-way-457089574",
+        "name": "Border City Lodge",
+        "category": "hotel",
+        "region": "YT",
+        "coordinates": {
+          "lat": 62.664257,
+          "lng": -141.057984
+        },
+        "offsetOutsideStrictBoxDeg": 0.057984,
+        "passesAuthoritative025Tolerance": true,
+        "polygonRegions": [
+          "YT"
+        ],
+        "classification": "border_straddle_or_bbox_rounding"
+      }
+    ]
+  },
+  "possibleDuplicatesReview": {
+    "auditV2ReportedCount": 95,
+    "auditV2PairsInspectableInWorkspace": false,
+    "baselineAnalyzedDatasetLocations": 96277,
+    "baselineExactSameCoordGroups": {
+      "totalGroups": 39,
+      "byClassification": {
+        "different_facilities_same_coordinate": 22,
+        "possible_duplicate_name_variant": 2,
+        "exact_same_coord_and_name_distinct_osm_elements": 14,
+        "legitimate_colocated_different_categories": 1
+      },
+      "sampleGroups": [
+        {
+          "region": "BC",
+          "coord": "49.15906,-123.94985",
+          "classification": "possible_duplicate_name_variant",
+          "items": [
+            {
+              "id": "osm-node-11427607438",
+              "name": "Gateway to India Restaurant",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": "202 Fourth Street",
+              "osmTags": {
+                "addr:housenumber": "202",
+                "addr:street": "Fourth Street",
+                "amenity": "restaurant",
+                "name": "Gateway to India Restaurant",
+                "website": "http://www.gatewaytoindia.ca/"
+              }
+            },
+            {
+              "id": "osm-node-8451283784",
+              "name": "Gateway to India",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "restaurant",
+                "cuisine": "indian",
+                "name": "Gateway to India"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "50.68022,-120.27172",
+          "classification": "possible_duplicate_name_variant",
+          "items": [
+            {
+              "id": "osm-node-4162329005",
+              "name": "Amsterdam",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "restaurant",
+                "cuisine": "regional",
+                "name": "Amsterdam",
+                "smoking": "no"
+              }
+            },
+            {
+              "id": "osm-node-6177812750",
+              "name": "Amsterdam Restaurant",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": "1-111 Oriole Rd, Kamloops, BC",
+              "osmTags": {
+                "addr:city": "Kamloops",
+                "addr:country": "CA",
+                "addr:housenumber": "1-111",
+                "addr:postcode": "V2C 4N6",
+                "addr:province": "BC",
+                "addr:street": "Oriole Rd",
+                "amenity": "restaurant",
+                "facebook": "https://www.facebook.com/pg/Amsterdam-Restaurant-134232299974624/",
+                "name": "Amsterdam Restaurant",
+                "phone": "+1-250-377-8189",
+                "website": "https://www.amsterdamrestaurant.ca/"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "54.38317,-128.53183",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-node-4343833526",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "drinking_water": "no",
+                "toilets:disposal": "bucket",
+                "toilets:position": "seated"
+              }
+            },
+            {
+              "id": "osm-node-5196222854",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "54.38479,-128.53311",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-node-4343833606",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "access": "yes",
+                "amenity": "toilets",
+                "drinking_water": "no",
+                "toilets:disposal": "bucket",
+                "toilets:position": "seated"
+              }
+            },
+            {
+              "id": "osm-node-5196222734",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "54.38682,-128.53237",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-node-4343833650",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "drinking_water": "no",
+                "toilets:disposal": "bucket",
+                "toilets:position": "seated"
+              }
+            },
+            {
+              "id": "osm-node-5196222857",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "54.38701,-128.53060",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-node-4343833657",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "drinking_water": "no",
+                "toilets:disposal": "bucket",
+                "toilets:position": "seated"
+              }
+            },
+            {
+              "id": "osm-node-5196222740",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "54.38763,-128.53361",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-node-4343833675",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "drinking_water": "no",
+                "toilets:disposal": "bucket",
+                "toilets:position": "seated"
+              }
+            },
+            {
+              "id": "osm-node-5196222716",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "49.02495,-122.70853",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-node-7472397110",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "access": "permissive",
+                "amenity": "toilets",
+                "toilets:disposal": "chemical",
+                "unisex": "yes",
+                "wheelchair": "yes"
+              }
+            },
+            {
+              "id": "osm-node-7472578738",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "toilets:disposal": "chemical",
+                "unisex": "yes",
+                "wheelchair": "no"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "49.18588,-123.13331",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-way-1416456911",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "indoor": "room",
+                "level": "0"
+              }
+            },
+            {
+              "id": "osm-way-1416462982",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "indoor": "room",
+                "level": "0"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "49.32473,-123.13709",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-way-1511556284",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "access": "yes",
+                "amenity": "toilets",
+                "indoor": "room",
+                "level": "1",
+                "wheelchair": "yes"
+              }
+            },
+            {
+              "id": "osm-way-1511556285",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "access": "yes",
+                "amenity": "toilets",
+                "indoor": "room",
+                "level": "1",
+                "wheelchair": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "region": "NB",
+          "coord": "45.94669,-66.63728",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-node-9654374697",
+              "name": "EV Charging Station",
+              "category": "ev_charging",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "charging_station"
+              }
+            },
+            {
+              "id": "osm-node-9654405437",
+              "name": "EV Charging Station",
+              "category": "ev_charging",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "charging_station"
+              }
+            }
+          ]
+        },
+        {
+          "region": "ON",
+          "coord": "48.42063,-89.26098",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-way-1565632649",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "female": "yes",
+                "indoor": "room",
+                "level": "3",
+                "level_name": "Third Floor",
+                "ref": "RC 3002B"
+              }
+            },
+            {
+              "id": "osm-way-1565632693",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "indoor": "room",
+                "level": "2",
+                "level_name": "Second Floor",
+                "male": "yes",
+                "ref": "RC 2002B"
+              }
+            }
+          ]
+        },
+        {
+          "region": "ON",
+          "coord": "45.34842,-75.75560",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-way-437111372",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "female": "yes",
+                "indoor": "room",
+                "level": "0",
+                "male": "no"
+              }
+            },
+            {
+              "id": "osm-way-451784466",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "female": "yes",
+                "indoor": "room",
+                "layer": "1",
+                "level": "1",
+                "ref": "T225B",
+                "room": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "region": "ON",
+          "coord": "45.34904,-75.75564",
+          "classification": "exact_same_coord_and_name_distinct_osm_elements",
+          "items": [
+            {
+              "id": "osm-way-438478772",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "indoor": "room",
+                "level": "0",
+                "male": "yes",
+                "ref": "N107",
+                "room": "yes"
+              }
+            },
+            {
+              "id": "osm-way-454982360",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "indoor": "room",
+                "level": "1",
+                "male": "yes",
+                "ref": "N211",
+                "room": "yes"
+              }
+            }
+          ]
+        }
+      ],
+      "differentBusinessSampleGroups": [
+        {
+          "region": "AB",
+          "coord": "53.52255,-113.62633",
+          "classification": "different_facilities_same_coordinate",
+          "items": [
+            {
+              "id": "osm-node-11734967484",
+              "name": "Sushi Shop-Tokyo Express",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "fast_food",
+                "brand": "Sushi Shop",
+                "brand:wikidata": "Q64840990",
+                "check_date": "2024-03-15",
+                "cuisine": "sushi",
+                "name": "Sushi Shop-Tokyo Express",
+                "takeaway": "yes"
+              }
+            },
+            {
+              "id": "osm-node-11734967485",
+              "name": "Sushi Shop-Edo Japan",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "fast_food",
+                "brand": "Sushi Shop",
+                "brand:wikidata": "Q64840990",
+                "check_date": "2024-03-15",
+                "cuisine": "sushi",
+                "name": "Sushi Shop-Edo Japan",
+                "takeaway": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "region": "AB",
+          "coord": "53.56795,-113.28812",
+          "classification": "different_facilities_same_coordinate",
+          "items": [
+            {
+              "id": "osm-way-1135834313",
+              "name": "Edo Japan",
+              "category": "restaurant",
+              "osmElementType": "way",
+              "address": null,
+              "osmTags": {
+                "amenity": "fast_food",
+                "brand": "Edo Japan",
+                "brand:wikidata": "Q17492665",
+                "building": "yes",
+                "cuisine": "japanese",
+                "name": "Edo Japan",
+                "phone": "+1 780-417-0866",
+                "takeaway": "yes",
+                "website": "https://www.edojapan.com/our-locations/sherwood-park-emerald-hills/"
+              }
+            },
+            {
+              "id": "osm-way-1135834314",
+              "name": "Opa!",
+              "category": "restaurant",
+              "osmElementType": "way",
+              "address": "5000 Emerald Drive, Sherwood Park, AB",
+              "osmTags": {
+                "addr:city": "Sherwood Park",
+                "addr:housenumber": "5000",
+                "addr:province": "AB",
+                "addr:street": "Emerald Drive",
+                "addr:unit": "210",
+                "amenity": "fast_food",
+                "building": "yes",
+                "cuisine": "greek",
+                "drive_through": "no",
+                "name": "Opa!",
+                "phone": "+1-780-417-8826",
+                "takeaway": "yes",
+                "website": "https://opasouvlaki.ca/"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "49.27880,-122.79019",
+          "classification": "different_facilities_same_coordinate",
+          "items": [
+            {
+              "id": "osm-node-10085966626",
+              "name": "重庆小天鹅火锅",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": "1123 Westwood Street",
+              "osmTags": {
+                "addr:housenumber": "1123",
+                "addr:street": "Westwood Street",
+                "addr:unit": "105",
+                "amenity": "restaurant",
+                "brand": "重庆小天鹅火锅",
+                "brand:en": "CYGNET",
+                "brand:wikidata": "Q108212568",
+                "brand:zh": "重庆小天鹅火锅",
+                "cuisine": "chinese;hot_pot",
+                "name": "重庆小天鹅火锅",
+                "name:en": "CYGNET",
+                "name:zh": "重庆小天鹅火锅",
+                "phone": "+1 778 285 2090"
+              }
+            },
+            {
+              "id": "osm-node-14434172963",
+              "name": "Kosoo Korean BBQ",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": "1123 Westwood Street, Coquitlam, BC",
+              "osmTags": {
+                "addr:city": "Coquitlam",
+                "addr:country": "CA",
+                "addr:housenumber": "1123",
+                "addr:postcode": "V3B 0M1",
+                "addr:province": "BC",
+                "addr:street": "Westwood Street",
+                "addr:unit": "105",
+                "amenity": "restaurant",
+                "cuisine": "korean;barbecue",
+                "name": "Kosoo Korean BBQ",
+                "opening_hours": "Mo-Su 11:30-23:00",
+                "phone": "+1-778-285-3777"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "49.13825,-122.84506",
+          "classification": "different_facilities_same_coordinate",
+          "items": [
+            {
+              "id": "osm-node-14367674504",
+              "name": "Tahini's",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": "7488 King George Blvd, Surrey",
+              "osmTags": {
+                "addr:city": "Surrey",
+                "addr:housenumber": "7488",
+                "addr:postcode": "V3W 0H9",
+                "addr:street": "King George Blvd",
+                "amenity": "restaurant",
+                "brand": "Tahini's",
+                "cuisine": "mediterranean",
+                "name": "Tahini's"
+              }
+            },
+            {
+              "id": "osm-node-6509412293",
+              "name": "Burger King",
+              "category": "restaurant",
+              "osmElementType": "node",
+              "address": "7488 King George Boulevard, Surrey",
+              "osmTags": {
+                "addr:city": "Surrey",
+                "addr:housenumber": "7488",
+                "addr:street": "King George Boulevard",
+                "addr:unit": "660",
+                "amenity": "fast_food",
+                "brand": "Burger King",
+                "brand:wikidata": "Q177054",
+                "brand:wikipedia": "en:Burger King",
+                "cuisine": "burger",
+                "name": "Burger King",
+                "takeaway": "yes"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "54.38332,-128.53699",
+          "classification": "different_facilities_same_coordinate",
+          "items": [
+            {
+              "id": "osm-node-4343833546",
+              "name": "Public Washroom",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "drinking_water": "no",
+                "toilets:disposal": "bucket",
+                "toilets:position": "seated"
+              }
+            },
+            {
+              "id": "osm-node-5196222733",
+              "name": "Men",
+              "category": "washroom",
+              "osmElementType": "node",
+              "address": null,
+              "osmTags": {
+                "amenity": "toilets",
+                "name": "Men"
+              }
+            }
+          ]
+        },
+        {
+          "region": "BC",
+          "coord": "49.04015,-122.26884",
+          "classification": "different_facilities_same_coordinate",
+          "items": [
+            {
+              "id": "osm-way-1370243453",
+              "name": "Sasha Sushi",
+              "category": "restaurant",
+              "osmElementType": "way",
+              "address": "2070 Sumas Way",
+              "osmTags": {
+                "addr:housenumber": "2070",
+                "addr:postcode": "V2S 2C7",
+                "addr:street": "Sumas Way",
+                "addr:unit": "108",
+                "amenity": "fast_food",
+                "building:part": "retail",
+                "cuisine": "sushi",
+                "level": "0",
+                "name": "Sasha Sushi",
+                "old_name": "Sumas Sushi Café",
+                "opening_hours": "Tu-Su 11:00-21:00",
+                "phone": "+1-604-852-7874",
+                "website": "https://www.sashasushi.com/"
+              }
+            },
+            {
+              "id": "osm-way-1370244188",
+              "name": "S+L Kitchen & Bar",
+              "category": "restaurant",
+              "osmElementType": "way",
+              "address": "2070 Sumas Way",
+              "osmTags": {
+                "addr:housenumber": "2070",
+                "addr:postcode": "V2S 2C7",
+                "addr:street": "Sumas Way",
+                "addr:unit": "200",
+                "amenity": "restaurant",
+                "building:part": "retail",
+                "cuisine": "regional",
+                "level": "1",
+                "name": "S+L Kitchen & Bar",
+                "old_name": "Milestones",
+                "opening_hours": "11:00-00:00",
+                "phone": "+1-604-744-3446",
+                "website": "https://jrgvancouver.ca/sl-kitchen-bar-abbotsford"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "baselineNonEvNearSameNameWithin60m": {
+      "totalPairs": 388,
+      "byCategory": {
+        "washroom": 24,
+        "fuel": 61,
+        "restaurant": 96,
+        "hotel": 202,
+        "rest_area": 1,
+        "truck_stop": 4
+      },
+      "samplePairs": [
+        {
+          "region": "AB",
+          "category": "washroom",
+          "name": "Washroom in Superstore",
+          "distanceMeters": 47.2,
+          "recordA": {
+            "id": "osm-node-1083068677",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-node-1083068680",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "fuel",
+          "name": "Fuel Station",
+          "distanceMeters": 29.1,
+          "recordA": {
+            "id": "osm-node-2667928246",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-node-2667928433",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "washroom",
+          "name": "Parks Canada",
+          "distanceMeters": 38.9,
+          "recordA": {
+            "id": "osm-node-4152550160",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-node-5941588485",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "restaurant",
+          "name": "Subway",
+          "distanceMeters": 55,
+          "recordA": {
+            "id": "osm-node-13364471385",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-node-839633938",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "fuel",
+          "name": "Petro-Canada",
+          "distanceMeters": 29.6,
+          "recordA": {
+            "id": "osm-node-14078937105",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-node-8584201698",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "washroom",
+          "name": "West Edmonton Mall",
+          "distanceMeters": 37.9,
+          "recordA": {
+            "id": "osm-node-8839859308",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-node-8839859309",
+            "osmElementType": "node",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "hotel",
+          "name": "Highway Motel",
+          "distanceMeters": 34,
+          "recordA": {
+            "id": "osm-way-1044334939",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-way-1044334940",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "hotel",
+          "name": "Highway Motel",
+          "distanceMeters": 48.2,
+          "recordA": {
+            "id": "osm-way-1230950436",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-way-1230950437",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "hotel",
+          "name": "Highway Motel",
+          "distanceMeters": 27.9,
+          "recordA": {
+            "id": "osm-way-1230950435",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-way-1230950437",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "fuel",
+          "name": "Fuel Station",
+          "distanceMeters": 4.3,
+          "recordA": {
+            "id": "osm-way-1235763201",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-way-1235763202",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "fuel",
+          "name": "Fuel Station",
+          "distanceMeters": 6.8,
+          "recordA": {
+            "id": "osm-way-1277764115",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-way-1277764116",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          }
+        },
+        {
+          "region": "AB",
+          "category": "fuel",
+          "name": "Fuel Station",
+          "distanceMeters": 3.4,
+          "recordA": {
+            "id": "osm-way-1277764115",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          },
+          "recordB": {
+            "id": "osm-way-1277764117",
+            "osmElementType": "way",
+            "address": null,
+            "direction": null
+          }
+        }
+      ]
+    }
+  },
+  "missingHighwayRefReview": {
+    "totalExits": 6748,
+    "withHighwayRef": 4683,
+    "withoutHighwayRef": 2065,
+    "bySource": {
+      "none": 2065,
+      "osm_way_relation": 4683
+    },
+    "missingBreakdownExclusive": {
+      "norefYesOnly": 1158,
+      "ambiguousCandidateRefsOnly": 380,
+      "bothNorefYesAndCandidateRefs": 110,
+      "insufficientSourceInfo": 417
+    },
+    "missingTagPresence": {
+      "norefYesTotal": 1268,
+      "candidateHighwayRefsTotal": 490,
+      "hasExitRefField": 487,
+      "hasOsmRefTag": 487,
+      "hasHighwayName": 716,
+      "hasDestinationTag": 93,
+      "hasOsmNameTag": 31
+    },
+    "insufficientBreakdown": {
+      "highwayNameAndExitRef": 40,
+      "highwayNameOnly": 16,
+      "exitRefOnly": 90,
+      "destinationOnly": 22,
+      "bareMotorwayJunction": 249
+    },
+    "norefYesWithExitRef": 0,
+    "byRegion": {
+      "AB": {
+        "total": 1076,
+        "withHighwayRef": 585,
+        "withoutHighwayRef": 491,
+        "norefOnly": 378,
+        "candOnly": 9,
+        "bothNorefAndCand": 9,
+        "insufficient": 95,
+        "hasExitRef": 38,
+        "hasHighwayName": 128
+      },
+      "BC": {
+        "total": 647,
+        "withHighwayRef": 488,
+        "withoutHighwayRef": 159,
+        "norefOnly": 84,
+        "candOnly": 40,
+        "bothNorefAndCand": 17,
+        "insufficient": 18,
+        "hasExitRef": 49,
+        "hasHighwayName": 59
+      },
+      "MB": {
+        "total": 147,
+        "withHighwayRef": 70,
+        "withoutHighwayRef": 77,
+        "norefOnly": 19,
+        "candOnly": 9,
+        "bothNorefAndCand": 5,
+        "insufficient": 44,
+        "hasExitRef": 12,
+        "hasHighwayName": 12
+      },
+      "NB": {
+        "total": 467,
+        "withHighwayRef": 416,
+        "withoutHighwayRef": 51,
+        "norefOnly": 11,
+        "candOnly": 22,
+        "bothNorefAndCand": 1,
+        "insufficient": 17,
+        "hasExitRef": 23,
+        "hasHighwayName": 19
+      },
+      "NL": {
+        "total": 174,
+        "withHighwayRef": 168,
+        "withoutHighwayRef": 6,
+        "norefOnly": 1,
+        "candOnly": 0,
+        "bothNorefAndCand": 0,
+        "insufficient": 5,
+        "hasExitRef": 0,
+        "hasHighwayName": 0
+      },
+      "NS": {
+        "total": 411,
+        "withHighwayRef": 335,
+        "withoutHighwayRef": 76,
+        "norefOnly": 31,
+        "candOnly": 27,
+        "bothNorefAndCand": 1,
+        "insufficient": 17,
+        "hasExitRef": 32,
+        "hasHighwayName": 27
+      },
+      "NT": {
+        "total": 0,
+        "withHighwayRef": 0,
+        "withoutHighwayRef": 0,
+        "norefOnly": 0,
+        "candOnly": 0,
+        "bothNorefAndCand": 0,
+        "insufficient": 0,
+        "hasExitRef": 0,
+        "hasHighwayName": 0
+      },
+      "NU": {
+        "total": 0,
+        "withHighwayRef": 0,
+        "withoutHighwayRef": 0,
+        "norefOnly": 0,
+        "candOnly": 0,
+        "bothNorefAndCand": 0,
+        "insufficient": 0,
+        "hasExitRef": 0,
+        "hasHighwayName": 0
+      },
+      "ON": {
+        "total": 1782,
+        "withHighwayRef": 1289,
+        "withoutHighwayRef": 493,
+        "norefOnly": 278,
+        "candOnly": 68,
+        "bothNorefAndCand": 38,
+        "insufficient": 109,
+        "hasExitRef": 112,
+        "hasHighwayName": 212
+      },
+      "PE": {
+        "total": 4,
+        "withHighwayRef": 4,
+        "withoutHighwayRef": 0,
+        "norefOnly": 0,
+        "candOnly": 0,
+        "bothNorefAndCand": 0,
+        "insufficient": 0,
+        "hasExitRef": 0,
+        "hasHighwayName": 0
+      },
+      "QC": {
+        "total": 1816,
+        "withHighwayRef": 1207,
+        "withoutHighwayRef": 609,
+        "norefOnly": 300,
+        "candOnly": 196,
+        "bothNorefAndCand": 11,
+        "insufficient": 102,
+        "hasExitRef": 216,
+        "hasHighwayName": 199
+      },
+      "SK": {
+        "total": 223,
+        "withHighwayRef": 121,
+        "withoutHighwayRef": 102,
+        "norefOnly": 56,
+        "candOnly": 8,
+        "bothNorefAndCand": 28,
+        "insufficient": 10,
+        "hasExitRef": 4,
+        "hasHighwayName": 59
+      },
+      "YT": {
+        "total": 1,
+        "withHighwayRef": 0,
+        "withoutHighwayRef": 1,
+        "norefOnly": 0,
+        "candOnly": 1,
+        "bothNorefAndCand": 0,
+        "insufficient": 0,
+        "hasExitRef": 1,
+        "hasHighwayName": 1
+      }
+    },
+    "topAmbiguousCandidatePairs": [
+      {
+        "candidateHighwayRefs": "11;16",
+        "count": 26
+      },
+      {
+        "candidateHighwayRefs": "403;QEW",
+        "count": 22
+      },
+      {
+        "candidateHighwayRefs": "20;55",
+        "count": 20
+      },
+      {
+        "candidateHighwayRefs": "132;20",
+        "count": 17
+      },
+      {
+        "candidateHighwayRefs": "175;73",
+        "count": 17
+      },
+      {
+        "candidateHighwayRefs": "1;97",
+        "count": 15
+      },
+      {
+        "candidateHighwayRefs": "40;73",
+        "count": 15
+      },
+      {
+        "candidateHighwayRefs": "10;55",
+        "count": 15
+      },
+      {
+        "candidateHighwayRefs": "132;15",
+        "count": 14
+      },
+      {
+        "candidateHighwayRefs": "115;35",
+        "count": 13
+      },
+      {
+        "candidateHighwayRefs": "7;8",
+        "count": 13
+      },
+      {
+        "candidateHighwayRefs": "1;99",
+        "count": 12
+      },
+      {
+        "candidateHighwayRefs": "1;5;97",
+        "count": 11
+      },
+      {
+        "candidateHighwayRefs": "115;7",
+        "count": 10
+      },
+      {
+        "candidateHighwayRefs": "175;973",
+        "count": 10
+      }
+    ],
+    "sampleAmbiguousExits": [
+      {
+        "region": "AB",
+        "id": "exit-node-172412175",
+        "exitRef": "225",
+        "candidateHighwayRefs": "2;2A",
+        "highwayName": null,
+        "osmUrl": "https://www.openstreetmap.org/node/172412175"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-2326594631",
+        "exitRef": "96",
+        "candidateHighwayRefs": "201;22X",
+        "highwayName": null,
+        "osmUrl": "https://www.openstreetmap.org/node/2326594631"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-255477504",
+        "exitRef": "437",
+        "candidateHighwayRefs": "2;2A",
+        "highwayName": "Queen Elizabeth II Highway",
+        "osmUrl": "https://www.openstreetmap.org/node/255477504"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-255481025",
+        "exitRef": "431",
+        "candidateHighwayRefs": "2;2A",
+        "highwayName": "Queen Elizabeth II Highway",
+        "osmUrl": "https://www.openstreetmap.org/node/255481025"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-29546370",
+        "exitRef": "222",
+        "candidateHighwayRefs": "2;2A",
+        "highwayName": null,
+        "osmUrl": "https://www.openstreetmap.org/node/29546370"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-304644005",
+        "exitRef": null,
+        "candidateHighwayRefs": "2;3",
+        "highwayName": "Crowsnest Highway",
+        "osmUrl": "https://www.openstreetmap.org/node/304644005"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-6649232850",
+        "exitRef": "9",
+        "candidateHighwayRefs": "201;22X",
+        "highwayName": null,
+        "osmUrl": "https://www.openstreetmap.org/node/6649232850"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-763846261",
+        "exitRef": "289",
+        "candidateHighwayRefs": "16;22",
+        "highwayName": "Yellowhead Highway",
+        "osmUrl": "https://www.openstreetmap.org/node/763846261"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-778585585",
+        "exitRef": null,
+        "candidateHighwayRefs": "28;28A",
+        "highwayName": null,
+        "osmUrl": "https://www.openstreetmap.org/node/778585585"
+      },
+      {
+        "region": "BC",
+        "id": "exit-node-1019526024",
+        "exitRef": "399",
+        "candidateHighwayRefs": "1;97",
+        "highwayName": "Trans-Canada Highway",
+        "osmUrl": "https://www.openstreetmap.org/node/1019526024"
+      }
+    ],
+    "sampleInsufficientExits": [
+      {
+        "region": "AB",
+        "id": "exit-node-10315791158",
+        "exitRef": "176",
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction",
+          "ref": "176"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/10315791158"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-11232679770",
+        "exitRef": null,
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/11232679770"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-11282299333",
+        "exitRef": null,
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/11282299333"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-1194814410",
+        "exitRef": "61A",
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction",
+          "ref": "61A",
+          "ref:left": "61B",
+          "ref:right": "61A"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/1194814410"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-1194814430",
+        "exitRef": "61B",
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction",
+          "ref": "61B",
+          "ref:left": "61A",
+          "ref:right": "61B",
+          "source:ref": "AB Transportation"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/1194814430"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-1272678990",
+        "exitRef": null,
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/1272678990"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-1320998225",
+        "exitRef": null,
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/1320998225"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-1320998842",
+        "exitRef": null,
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/1320998842"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-1320999515",
+        "exitRef": null,
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/1320999515"
+      },
+      {
+        "region": "AB",
+        "id": "exit-node-1328837541",
+        "exitRef": null,
+        "highwayName": null,
+        "osmTags": {
+          "highway": "motorway_junction"
+        },
+        "osmUrl": "https://www.openstreetmap.org/node/1328837541"
+      }
+    ]
+  },
+  "phase6CategoryCoverage": {
+    "datasetAnalyzed": "public/datasets (Phase 5D baseline, 2026-12-19)",
+    "phase6BundlePresentInWorkspace": false,
+    "note": "The 260,858-location Phase 6 Audit v2 bundle is not present in this workspace. Only washroom (15,284 records) exists in public/datasets/; the 9 new Phase 6 categories require the GitHub Actions artifact bundle to report actual counts and attributes.",
+    "categories": {
+      "washroom": {
+        "status": "analyzed_from_baseline",
+        "total": 15284,
+        "attributes": {
+          "osmNamed": 521,
+          "genericFallbackName": 14763,
+          "access": 3980,
+          "openingHours": 645,
+          "wheelchair": 3245,
+          "fee": 1946,
+          "sourceAttribution": 15284,
+          "osmTagsPresent": 15284
+        },
+        "byRegion": {
+          "AB": {
+            "total": 1493,
+            "osmNamed": 75,
+            "genericFallbackName": 1418,
+            "access": 373,
+            "openingHours": 50,
+            "wheelchair": 282,
+            "fee": 162,
+            "sourceAttribution": 1493,
+            "osmTagsPresent": 1493
+          },
+          "BC": {
+            "total": 4682,
+            "osmNamed": 140,
+            "genericFallbackName": 4542,
+            "access": 1577,
+            "openingHours": 174,
+            "wheelchair": 1329,
+            "fee": 600,
+            "sourceAttribution": 4682,
+            "osmTagsPresent": 4682
+          },
+          "MB": {
+            "total": 366,
+            "osmNamed": 34,
+            "genericFallbackName": 332,
+            "access": 104,
+            "openingHours": 8,
+            "wheelchair": 110,
+            "fee": 33,
+            "sourceAttribution": 366,
+            "osmTagsPresent": 366
+          },
+          "NB": {
+            "total": 319,
+            "osmNamed": 4,
+            "genericFallbackName": 315,
+            "access": 64,
+            "openingHours": 2,
+            "wheelchair": 49,
+            "fee": 23,
+            "sourceAttribution": 319,
+            "osmTagsPresent": 319
+          },
+          "NL": {
+            "total": 109,
+            "osmNamed": 9,
+            "genericFallbackName": 100,
+            "access": 19,
+            "openingHours": 2,
+            "wheelchair": 12,
+            "fee": 12,
+            "sourceAttribution": 109,
+            "osmTagsPresent": 109
+          },
+          "NS": {
+            "total": 363,
+            "osmNamed": 58,
+            "genericFallbackName": 305,
+            "access": 77,
+            "openingHours": 13,
+            "wheelchair": 88,
+            "fee": 27,
+            "sourceAttribution": 363,
+            "osmTagsPresent": 363
+          },
+          "NT": {
+            "total": 59,
+            "osmNamed": 0,
+            "genericFallbackName": 59,
+            "access": 5,
+            "openingHours": 0,
+            "wheelchair": 0,
+            "fee": 2,
+            "sourceAttribution": 59,
+            "osmTagsPresent": 59
+          },
+          "NU": {
+            "total": 17,
+            "osmNamed": 0,
+            "genericFallbackName": 17,
+            "access": 0,
+            "openingHours": 0,
+            "wheelchair": 4,
+            "fee": 0,
+            "sourceAttribution": 17,
+            "osmTagsPresent": 17
+          },
+          "ON": {
+            "total": 4080,
+            "osmNamed": 113,
+            "genericFallbackName": 3967,
+            "access": 1162,
+            "openingHours": 326,
+            "wheelchair": 817,
+            "fee": 779,
+            "sourceAttribution": 4080,
+            "osmTagsPresent": 4080
+          },
+          "PE": {
+            "total": 86,
+            "osmNamed": 4,
+            "genericFallbackName": 82,
+            "access": 17,
+            "openingHours": 1,
+            "wheelchair": 13,
+            "fee": 10,
+            "sourceAttribution": 86,
+            "osmTagsPresent": 86
+          },
+          "QC": {
+            "total": 3184,
+            "osmNamed": 74,
+            "genericFallbackName": 3110,
+            "access": 471,
+            "openingHours": 66,
+            "wheelchair": 490,
+            "fee": 276,
+            "sourceAttribution": 3184,
+            "osmTagsPresent": 3184
+          },
+          "SK": {
+            "total": 364,
+            "osmNamed": 10,
+            "genericFallbackName": 354,
+            "access": 91,
+            "openingHours": 2,
+            "wheelchair": 36,
+            "fee": 17,
+            "sourceAttribution": 364,
+            "osmTagsPresent": 364
+          },
+          "YT": {
+            "total": 162,
+            "osmNamed": 0,
+            "genericFallbackName": 162,
+            "access": 20,
+            "openingHours": 1,
+            "wheelchair": 15,
+            "fee": 5,
+            "sourceAttribution": 162,
+            "osmTagsPresent": 162
+          }
+        }
+      },
+      "drinking_water": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "shower": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "picnic_site": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "beach": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "park": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "viewpoint": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "attraction": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "campsite": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      },
+      "playground": {
+        "status": "not_present_in_baseline_workspace",
+        "total": null
+      }
+    },
+    "baselineCoreCategories": {
+      "washroom": 15284,
+      "restaurant": 56049,
+      "hotel": 6949,
+      "ev_charging": 4138,
+      "fuel": 12370,
+      "rest_area": 1280,
+      "truck_stop": 207
+    }
+  },
+  "findingsSummary": {
+    "confirmedProblems": [
+      "Audit v2 260,858-location Phase 6 dataset bundle is not yet present in this workspace, blocking direct inspection of 13 of 30 boundary warnings, the exact 95 duplicate pairs, and the 9 new Phase 6 outdoor/facility category counts.",
+      "In the baseline dataset, two name-variant restaurant node pairs sit at identical coordinates (BC: Gateway to India / Gateway to India Restaurant; BC: Amsterdam / Amsterdam Restaurant), and some OSM washroom/EV pairs share identical coordinates as distinct node IDs.",
+      "Some neighbouring-region records within the 0.25° box tolerance (e.g., BC/YT border around 60°N and AB/BC at 120°W) appear in the adjacent region extract due to Geofabrik border buffers — acceptable for border highway discovery, though worth surfacing in deduplication when loading both neighbouring packs."
+    ],
+    "acceptableOsmLimitations": [
+      "1,268 of 2,065 missing-highwayRef exits (61.4%) are explicitly tagged noref=yes in OSM (zero of them have an exitRef).",
+      "490 missing-highwayRef exits (23.7%, 380 without noref=yes + 110 with noref=yes) sit on concurrent/multi-route highways (e.g., 11;16, 403;QEW, 20;55) and are intentionally left unassigned rather than guessing.",
+      "All 17 baseline boundary warnings pass the authoritative 0.25° tolerance (max 0.05798° at Border City Lodge, YT).",
+      "Co-located different businesses/categories (e.g., East Side Mario's level 1 above Public Washroom level 0; distinct food-court vendors; multi-floor indoor washrooms with different level/ref tags) are legitimate separate OSM features, not normalization bugs.",
+      "Washroom attribute sparsity (only 3.4% OSM-named, 4.2% opening_hours, 12.7% fee, 21.2% wheelchair, 26.0% access across 15,284 records) reflects real OpenStreetMap tagging coverage."
+    ],
+    "itemsRequiringFutureImprovement": [
+      "Stage/upload the GitHub Actions roadahead-regional-osm-datasets artifact (260,858 locations) into a non-committed workspace folder to finish auditing the 30 Phase 6 boundary warnings, 95 duplicate pairs, and 9 new category regional breakdowns.",
+      "Cross-region deduplication at query time when a route spans adjacent provinces (e.g., BC+YT near 60°N, AB+NT near 60°N) so border-buffer records do not appear twice.",
+      "Optional spatial-snap enrichment for the 417 insufficient-evidence exits (especially the 40 with both highway:name + exitRef and 90 with exitRef only) using parent motorway way geometry without guessing ambiguous multi-route junctions.",
+      "Refine deduplication rules for same-coordinate name-suffix variants (e.g., stripping trailing Restaurant/Cafe) and multi-level indoor washroom awareness (compare level/ref tags before merging)."
+    ]
+  }
+}
