@@ -1,0 +1,228 @@
+name: Investigate Phase 6 Boundary Accuracy
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: 'GitHub Actions workflow run ID containing roadahead-regional-osm-datasets'
+        required: true
+        default: '50920911899'
+        type: string
+      artifact_name:
+        description: 'Exact artifact name to download from the source run'
+        required: true
+        default: 'roadahead-regional-osm-datasets'
+        type: string
+      expected_commit:
+        description: 'Expected head commit SHA for source run verification'
+        required: true
+        default: 'b5a70f65806e75f7620b8d3c15b2d2108459260a'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  investigate-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Validate workflow inputs
+        env:
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          if ! [[ "${SOURCE_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid source_run_id '${SOURCE_RUN_ID}'."
+            exit 1
+          fi
+          if [ -z "${ARTIFACT_NAME}" ] || ! [[ "${ARTIFACT_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid artifact_name '${ARTIFACT_NAME}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_COMMIT}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid expected_commit '${EXPECTED_COMMIT}'. Expected 40-char lowercase hex SHA."
+            exit 1
+          fi
+
+      - name: Verify source run commit and artifact identity (read-only GitHub API)
+        id: artifact_meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+
+          RUN_JSON="$(gh api "repos/${REPO}/actions/runs/${SOURCE_RUN_ID}")"
+          ARTIFACTS_JSON="$(gh api --paginate --slurp "repos/${REPO}/actions/runs/${SOURCE_RUN_ID}/artifacts?per_page=100")"
+
+          node -e '
+            const fs = require("fs");
+            const run = JSON.parse(process.argv[1]);
+            const pages = JSON.parse(process.argv[2]);
+            const targetName = process.env.ARTIFACT_NAME;
+            const sourceRunId = process.env.SOURCE_RUN_ID;
+            const expectedCommit = process.env.EXPECTED_COMMIT;
+
+            if (run.head_sha !== expectedCommit) {
+              console.error(`ERROR: Source run ${sourceRunId} head_sha (${run.head_sha}) does not match expected commit (${expectedCommit}).`);
+              process.exit(1);
+            }
+
+            const allArtifacts = pages.flatMap((p) => (Array.isArray(p.artifacts) ? p.artifacts : []));
+            const matches = allArtifacts.filter((a) => a.name === targetName);
+            if (matches.length === 0) {
+              console.error(`ERROR: Artifact "${targetName}" not found on run ${sourceRunId}. Available: ${allArtifacts.map((a) => a.name).join(", ") || "none"}.`);
+              process.exit(1);
+            }
+            const artifact = matches.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+            if (artifact.expired) {
+              console.error(`ERROR: Artifact "${targetName}" (id=${artifact.id}) expired at ${artifact.expires_at}.`);
+              process.exit(1);
+            }
+
+            const lines = [
+              `artifact_id=${artifact.id}`,
+              `artifact_digest=${artifact.digest || ""}`,
+              `artifact_size_bytes=${artifact.size_in_bytes ?? ""}`,
+              `artifact_created_at=${artifact.created_at || ""}`,
+              `source_workflow_url=${run.html_url || ""}`,
+              `source_head_sha=${run.head_sha || ""}`,
+              `source_run_status=${run.status || ""}`,
+              `source_run_conclusion=${run.conclusion || ""}`,
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join("\n") + "\n");
+            console.log(`Verified run ${sourceRunId} commit ${run.head_sha} | artifact ${artifact.name} (id=${artifact.id}, digest=${artifact.digest || "n/a"}, bytes=${artifact.size_in_bytes})`);
+          ' "${RUN_JSON}" "${ARTIFACTS_JSON}"
+
+      - name: Download exact source dataset artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: audit-input
+
+      - name: Locate extracted datasets and verify all 13 regional archives
+        id: locate_dataset
+        run: |
+          set -euo pipefail
+
+          if [ -f "audit-input/manifest.json" ]; then
+            DATASET_DIR="audit-input"
+          elif [ -f "audit-input/pipelines/output/manifest.json" ]; then
+            DATASET_DIR="audit-input/pipelines/output"
+          else
+            echo "::error::Could not locate manifest.json in downloaded artifact (audit-input). Refusing fallback to public/datasets/."
+            find audit-input -maxdepth 4 -ls || true
+            exit 1
+          fi
+
+          echo "dataset_dir=${DATASET_DIR}" >> "${GITHUB_OUTPUT}"
+
+          if [ ! -s "${DATASET_DIR}/ODbL-LICENSE.txt" ]; then
+            echo "::error::Missing or empty ODbL-LICENSE.txt in ${DATASET_DIR}"
+            exit 1
+          fi
+
+          MISSING=0
+          for CODE in ab bc mb nb nl ns nt nu on pe qc sk yt; do
+            if [ ! -s "${DATASET_DIR}/${CODE}.json.gz" ]; then
+              echo "::error::Missing or empty archive: ${DATASET_DIR}/${CODE}.json.gz"
+              MISSING=1
+            fi
+          done
+          if [ "${MISSING}" -ne 0 ]; then
+            echo "::error::Incomplete artifact — aborting without fallback."
+            exit 1
+          fi
+
+      - name: Verify archive integrity, checksums, and frontend compatibility
+        env:
+          DATASET_DIR: ${{ steps.locate_dataset.outputs.dataset_dir }}
+        run: |
+          bunx tsx scripts/verifyStagedDatasets.ts \
+            --dir="${DATASET_DIR}" \
+            --expected-regions=all
+
+      - name: Run read-only record-level geographic boundary investigation
+        env:
+          DATASET_DIR: ${{ steps.locate_dataset.outputs.dataset_dir }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          ARTIFACT_ID: ${{ steps.artifact_meta.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ steps.artifact_meta.outputs.artifact_digest }}
+          ARTIFACT_SIZE_BYTES: ${{ steps.artifact_meta.outputs.artifact_size_bytes }}
+          ARTIFACT_CREATED_AT: ${{ steps.artifact_meta.outputs.artifact_created_at }}
+          SOURCE_WORKFLOW_URL: ${{ steps.artifact_meta.outputs.source_workflow_url }}
+          SOURCE_HEAD_SHA: ${{ steps.artifact_meta.outputs.source_head_sha }}
+          SOURCE_RUN_STATUS: ${{ steps.artifact_meta.outputs.source_run_status }}
+          SOURCE_RUN_CONCLUSION: ${{ steps.artifact_meta.outputs.source_run_conclusion }}
+        run: |
+          bunx tsx scripts/investigateBoundaryRecords.ts \
+            --dir="${DATASET_DIR}" \
+            --out-dir=boundary-investigation \
+            --source-run-id="${SOURCE_RUN_ID}" \
+            --expected-commit="${EXPECTED_COMMIT}" \
+            --artifact-name="${ARTIFACT_NAME}" \
+            --artifact-id="${ARTIFACT_ID}" \
+            --artifact-digest="${ARTIFACT_DIGEST}" \
+            --artifact-size-bytes="${ARTIFACT_SIZE_BYTES}" \
+            --artifact-created-at="${ARTIFACT_CREATED_AT}" \
+            --source-workflow-url="${SOURCE_WORKFLOW_URL}" \
+            --source-head-sha="${SOURCE_HEAD_SHA}" \
+            --source-run-status="${SOURCE_RUN_STATUS}" \
+            --source-run-conclusion="${SOURCE_RUN_CONCLUSION}"
+
+      - name: Publish report to GitHub Actions job summary
+        if: always()
+        run: |
+          if [ -f "boundary-investigation/BOUNDARY_INVESTIGATION_REPORT.md" ]; then
+            cat boundary-investigation/BOUNDARY_INVESTIGATION_REPORT.md >> "${GITHUB_STEP_SUMMARY}"
+          else
+            {
+              echo "## RoadAhead Geographic Boundary Investigation"
+              echo "No BOUNDARY_INVESTIGATION_REPORT.md was generated — inspect failed steps above."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload geographic boundary investigation artifact
+        if: always() && hashFiles('boundary-investigation/BOUNDARY_INVESTIGATION_REPORT.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: roadahead-boundary-investigation-${{ inputs.source_run_id }}
+          path: |
+            boundary-investigation/BOUNDARY_INVESTIGATION_REPORT.md
+            boundary-investigation/BOUNDARY_INVESTIGATION_REPORT.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary downloaded artifact directory
+        if: always()
+        run: rm -rf audit-input
