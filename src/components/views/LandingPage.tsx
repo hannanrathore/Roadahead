@@ -26,10 +26,10 @@ import {
 import type {
   CorridorPreset,
   DrivingTheme,
-  ProvinceTerritoryCode,
   RegionalDatasetManifest,
   UserLocationState,
 } from '../../types/roadahead';
+import { resolveLandingManifestStats } from '../../services/datasets/nationalTotals';
 import { CanadaMap } from '../map/CanadaMap';
 
 const HERO_HIGHWAY_IMG = '/src/assets/images/hero_canadian_highway_1797651142261.jpg';
@@ -124,61 +124,7 @@ export function LandingPage({
     };
   }, []);
 
-  const stats = useMemo(() => {
-    const regions = manifest?.regions ?? [];
-    if (regions.length === 0) return null;
-    let totalServices = 0;
-    let totalExits = 0;
-    let totalBytes = 0;
-    let fuel = 0;
-    let ev = 0;
-    let restaurant = 0;
-    let restArea = 0;
-    let washroom = 0;
-    let hotel = 0;
-    let truckStop = 0;
-
-    for (const r of regions) {
-      totalServices += r.recordCount;
-      totalExits += r.exitCount;
-      totalBytes += r.byteSize;
-      const cats = r.recordsByCategory ?? {};
-      fuel += cats.fuel ?? 0;
-      ev += cats.ev_charging ?? 0;
-      restaurant += cats.restaurant ?? 0;
-      restArea += cats.rest_area ?? 0;
-      washroom += cats.washroom ?? 0;
-      hotel += cats.hotel ?? 0;
-      truckStop += cats.truck_stop ?? 0;
-    }
-
-    const latestSnapshot = regions
-      .map((r) => r.snapshotDate)
-      .sort()
-      .at(-1);
-
-    return {
-      regionCount: regions.length,
-      totalServices,
-      totalExits,
-      totalBytes,
-      latestSnapshot: latestSnapshot ?? '2026-12-18',
-      byCategory: {
-        fuel,
-        ev,
-        restaurant,
-        restArea,
-        washroom,
-        hotel,
-        truckStop,
-      },
-      sampleRegions: regions.filter((r) =>
-        (['BC', 'AB', 'ON', 'QC', 'NS', 'NB'] as ProvinceTerritoryCode[]).includes(
-          r.regionCode
-        )
-      ),
-    };
-  }, [manifest]);
+  const stats = useMemo(() => resolveLandingManifestStats(manifest), [manifest]);
 
   const featuredPresets = useMemo(() => {
     const wantedIds = [

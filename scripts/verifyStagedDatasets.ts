@@ -4,10 +4,15 @@ import zlib from 'node:zlib';
 import type {
   ProvinceTerritoryCode,
   RegionalDatasetManifest,
+  RegionalDatasetPack,
 } from '../src/types/roadahead.ts';
 import { REGIONAL_SOURCE_CONFIGS } from '../pipelines/config/regions.ts';
 import { validateRegionalPackArchive } from '../pipelines/src/validatePack.ts';
 import { validateDecompressedPack } from '../src/services/datasets/regionalDatasetManager.ts';
+import {
+  isValidNationalTotals,
+  validateNationalTotalsAgainstPacks,
+} from '../src/services/datasets/nationalTotals.ts';
 
 interface PipelineManifestDocument extends RegionalDatasetManifest {
   unavailableRegions?: Array<{
@@ -131,6 +136,7 @@ function main(): void {
   let totalUncompressedBytes = 0;
   let warningCount = 0;
   let passedRegions = 0;
+  const verifiedPacks: RegionalDatasetPack[] = [];
 
   console.log(`Verifying ${expectedCodes.length} expected dataset(s) in ${dir}`);
 
@@ -192,6 +198,7 @@ function main(): void {
     }
 
     passedRegions++;
+    verifiedPacks.push(decompressedPack as RegionalDatasetPack);
     totalServices += entry.recordCount;
     totalExits += entry.exitCount;
     totalGzBytes += entry.byteSize;
@@ -203,6 +210,28 @@ function main(): void {
     );
     for (const warning of archiveReport.warnings) {
       console.log(`  WARN ${code}: ${warning}`);
+    }
+  }
+
+  const allRegionsCount = REGIONAL_SOURCE_CONFIGS.length;
+  if (manifest.nationalTotals !== undefined) {
+    if (!isValidNationalTotals(manifest.nationalTotals)) {
+      errors.push('manifest.nationalTotals is malformed or internally inconsistent.');
+    } else if (
+      expectedCodes.length === allRegionsCount &&
+      verifiedPacks.length === allRegionsCount
+    ) {
+      const totalsErrors = validateNationalTotalsAgainstPacks(
+        manifest.nationalTotals,
+        verifiedPacks
+      );
+      if (totalsErrors.length > 0) {
+        errors.push(...totalsErrors);
+      } else {
+        console.log(
+          `PASS nationalTotals | uniqueServices=${manifest.nationalTotals.uniqueRecordCount} | uniqueExits=${manifest.nationalTotals.uniqueExitCount} | uniqueTotal=${manifest.nationalTotals.uniqueTotalRecords} | rawSum=${totalServices + totalExits}`
+        );
+      }
     }
   }
 

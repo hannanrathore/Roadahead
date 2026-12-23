@@ -24,6 +24,12 @@ import {
 } from '../geoUtils';
 import { normalizeCorridorKm } from '../routeIntelligence';
 import { regionalDatasetDb, type RegionalDatasetDatabase } from '../storage/regionalDatasetDb';
+import {
+  resolveDeterministicProvinceOwnership,
+  selectDeterministicLocationCopy,
+  type AuthoritativeBoundaryLookup,
+  type LocationPackCopy,
+} from '../datasets/provinceOwnership';
 import type { IHighwayServiceProvider } from './providerTypes';
 
 export interface RegionalCoverageCheck {
@@ -53,10 +59,16 @@ export class RegionalDatasetProvider implements IHighwayServiceProvider {
 
   private readonly db: RegionalDatasetDatabase;
   private readonly routeCorridorKm: number;
+  private readonly authoritativeBoundaryLookup?: AuthoritativeBoundaryLookup;
 
-  constructor(db: RegionalDatasetDatabase = regionalDatasetDb, routeCorridorKm = 15) {
+  constructor(
+    db: RegionalDatasetDatabase = regionalDatasetDb,
+    routeCorridorKm = 15,
+    authoritativeBoundaryLookup?: AuthoritativeBoundaryLookup
+  ) {
     this.db = db;
     this.routeCorridorKm = routeCorridorKm;
+    this.authoritativeBoundaryLookup = authoritativeBoundaryLookup;
   }
 
   detectRegionsForBounds(
@@ -179,9 +191,8 @@ export class RegionalDatasetProvider implements IHighwayServiceProvider {
       return this.buildEmptyResult(queryKey, areaLabel, coverage.detectedRegions, startMs);
     }
 
-    const matchedLocations: HighwayServiceLocation[] = [];
+    const locationCandidates = new Map<string, LocationPackCopy[]>();
     const matchedExits: HighwayExitNode[] = [];
-    const seenLocs = new Set<string>();
     const seenExits = new Set<string>();
     const versions = new Set<string>();
     const snapshots = new Set<string>();
@@ -212,17 +223,20 @@ export class RegionalDatasetProvider implements IHighwayServiceProvider {
 
       for (const loc of pack.locations) {
         if (!isPointInBounds(loc.coordinates, effectiveBounds)) continue;
-        if (seenLocs.has(loc.id)) continue;
-        seenLocs.add(loc.id);
-        matchedLocations.push({
-          ...loc,
-          provinceCode: loc.provinceCode ?? regionCode,
-          verificationStatus: 'osm_regional_snapshot',
-          sourceLabel: snapshotLabel,
-          datasetVersion: pack.datasetVersion,
-          snapshotDate: pack.snapshotDate,
-          isCached: false,
-        });
+        const enrichedCopy: LocationPackCopy = {
+          packRegionCode: regionCode,
+          location: {
+            ...loc,
+            verificationStatus: 'osm_regional_snapshot',
+            sourceLabel: snapshotLabel,
+            datasetVersion: pack.datasetVersion,
+            snapshotDate: pack.snapshotDate,
+            isCached: false,
+          },
+        };
+        const existingCopies = locationCandidates.get(loc.id);
+        if (existingCopies) existingCopies.push(enrichedCopy);
+        else locationCandidates.set(loc.id, [enrichedCopy]);
       }
 
       for (const exit of pack.exits) {
@@ -237,6 +251,19 @@ export class RegionalDatasetProvider implements IHighwayServiceProvider {
           snapshotDate: pack.snapshotDate,
         });
       }
+    }
+
+    const matchedLocations: HighwayServiceLocation[] = [];
+    for (const copies of locationCandidates.values()) {
+      const ownership = resolveDeterministicProvinceOwnership(
+        copies,
+        this.authoritativeBoundaryLookup
+      );
+      const winner = selectDeterministicLocationCopy(copies, ownership.provinceCode);
+      matchedLocations.push({
+        ...winner.location,
+        provinceCode: ownership.provinceCode,
+      });
     }
 
     const now = new Date().toISOString();
@@ -303,9 +330,8 @@ export class RegionalDatasetProvider implements IHighwayServiceProvider {
       return this.buildEmptyResult(queryKey, areaLabel, coverage.detectedRegions, startMs);
     }
 
-    const matchedLocations: HighwayServiceLocation[] = [];
+    const locationCandidates = new Map<string, LocationPackCopy[]>();
     const matchedExits: HighwayExitNode[] = [];
-    const seenLocs = new Set<string>();
     const seenExits = new Set<string>();
     const versions = new Set<string>();
     const snapshots = new Set<string>();
@@ -326,19 +352,22 @@ export class RegionalDatasetProvider implements IHighwayServiceProvider {
         if (!isPointNearBounds(loc.coordinates, routeIndex.bounds, corridorKm)) continue;
         const projection = projectPointOntoIndexedRoute(loc.coordinates, routeIndex);
         if (projection.distanceOffRouteKm > corridorKm) continue;
-        if (seenLocs.has(loc.id)) continue;
-        seenLocs.add(loc.id);
-        matchedLocations.push({
-          ...loc,
-          provinceCode: loc.provinceCode ?? regionCode,
-          distanceOffRouteKm: projection.distanceOffRouteKm,
-          routeProgressKm: projection.polylineProgressKm,
-          verificationStatus: 'osm_regional_snapshot',
-          sourceLabel: snapshotLabel,
-          datasetVersion: pack.datasetVersion,
-          snapshotDate: pack.snapshotDate,
-          isCached: false,
-        });
+        const enrichedCopy: LocationPackCopy = {
+          packRegionCode: regionCode,
+          location: {
+            ...loc,
+            distanceOffRouteKm: projection.distanceOffRouteKm,
+            routeProgressKm: projection.polylineProgressKm,
+            verificationStatus: 'osm_regional_snapshot',
+            sourceLabel: snapshotLabel,
+            datasetVersion: pack.datasetVersion,
+            snapshotDate: pack.snapshotDate,
+            isCached: false,
+          },
+        };
+        const existingCopies = locationCandidates.get(loc.id);
+        if (existingCopies) existingCopies.push(enrichedCopy);
+        else locationCandidates.set(loc.id, [enrichedCopy]);
       }
 
       for (const exit of pack.exits) {
@@ -357,6 +386,19 @@ export class RegionalDatasetProvider implements IHighwayServiceProvider {
           snapshotDate: pack.snapshotDate,
         });
       }
+    }
+
+    const matchedLocations: HighwayServiceLocation[] = [];
+    for (const copies of locationCandidates.values()) {
+      const ownership = resolveDeterministicProvinceOwnership(
+        copies,
+        this.authoritativeBoundaryLookup
+      );
+      const winner = selectDeterministicLocationCopy(copies, ownership.provinceCode);
+      matchedLocations.push({
+        ...winner.location,
+        provinceCode: ownership.provinceCode,
+      });
     }
 
     matchedLocations.sort((a, b) => (a.routeProgressKm ?? 0) - (b.routeProgressKm ?? 0));

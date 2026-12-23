@@ -9,6 +9,8 @@ import zlib from 'node:zlib';
 import type {
   ProvinceTerritoryCode,
   RegionalDatasetManifestEntry,
+  RegionalDatasetNationalTotals,
+  RegionalDatasetPack,
 } from '../../src/types/roadahead.ts';
 import {
   OSM_ATTRIBUTION,
@@ -25,6 +27,7 @@ import {
 } from './normalizeOsm.ts';
 import { validateRegionalPackArchive, type PackValidationReport } from './validatePack.ts';
 import { validateSingleSource } from './validateSources.ts';
+import { computeNationalTotalsFromPacks } from '../../src/services/datasets/nationalTotals.ts';
 
 export interface ManifestDocument {
   schemaVersion: number;
@@ -38,6 +41,7 @@ export interface ManifestDocument {
   };
   availableCount: number;
   unavailableCount: number;
+  nationalTotals?: RegionalDatasetNationalTotals;
   unavailableRegions: Array<{
     regionCode: ProvinceTerritoryCode;
     regionName: string;
@@ -45,6 +49,53 @@ export interface ManifestDocument {
     recommendedAlternative: string;
   }>;
   regions: RegionalDatasetManifestEntry[];
+}
+
+function tryComputeNationalTotalsFromStagedArchives(
+  outDir: string,
+  orderedRegions: RegionalDatasetManifestEntry[]
+): RegionalDatasetNationalTotals | undefined {
+  if (orderedRegions.length !== REGIONAL_SOURCE_CONFIGS.length) {
+    return undefined;
+  }
+
+  const expectedCodes = new Set(REGIONAL_SOURCE_CONFIGS.map((r) => r.regionCode));
+  const packs: RegionalDatasetPack[] = [];
+
+  for (const entry of orderedRegions) {
+    if (!expectedCodes.has(entry.regionCode)) {
+      return undefined;
+    }
+    const fileName = entry.fileName ?? `${entry.regionCode.toLowerCase()}.json.gz`;
+    const archivePath = path.join(outDir, fileName);
+    if (!fs.existsSync(archivePath)) {
+      return undefined;
+    }
+    const archiveCheck = validateRegionalPackArchive({ archivePath, manifestEntry: entry });
+    if (!archiveCheck.valid) {
+      return undefined;
+    }
+    try {
+      const pack = JSON.parse(
+        zlib.gunzipSync(fs.readFileSync(archivePath)).toString('utf8')
+      ) as RegionalDatasetPack;
+      if (
+        !pack ||
+        pack.regionCode !== entry.regionCode ||
+        !Array.isArray(pack.locations) ||
+        !Array.isArray(pack.exits)
+      ) {
+        return undefined;
+      }
+      packs.push(pack);
+    } catch {
+      return undefined;
+    }
+  }
+
+  return packs.length === REGIONAL_SOURCE_CONFIGS.length
+    ? computeNationalTotalsFromPacks(packs)
+    : undefined;
 }
 
 interface CliArgs {
@@ -559,6 +610,11 @@ async function main() {
     a.regionCode.localeCompare(b.regionCode)
   );
 
+  const nationalTotals =
+    unavailableRegions.length === 0
+      ? tryComputeNationalTotalsFromStagedArchives(args.outDir, orderedRegions)
+      : undefined;
+
   const manifest: ManifestDocument = {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -571,6 +627,7 @@ async function main() {
     },
     availableCount: orderedRegions.length,
     unavailableCount: unavailableRegions.length,
+    ...(nationalTotals ? { nationalTotals } : {}),
     unavailableRegions,
     regions: orderedRegions,
   };

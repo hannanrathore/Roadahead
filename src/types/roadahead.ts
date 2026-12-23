@@ -523,6 +523,16 @@ export interface RegionalDatasetManifestEntry {
   updatedAt: string;
 }
 
+export interface RegionalDatasetNationalTotals {
+  uniqueRecordCount: number;
+  uniqueExitCount: number;
+  uniqueTotalRecords: number;
+  uniqueRecordsByCategory: Record<string, number>;
+  duplicateLocationCopies?: number;
+  duplicateExitCopies?: number;
+  deduplicationKey?: 'osm_element_type_and_id';
+}
+
 export interface RegionalDatasetManifest {
   schemaVersion?: number;
   generatedAt?: string;
@@ -535,6 +545,7 @@ export interface RegionalDatasetManifest {
   };
   availableCount?: number;
   unavailableCount?: number;
+  nationalTotals?: RegionalDatasetNationalTotals;
   regions: RegionalDatasetManifestEntry[];
 }
 

@@ -310,10 +310,10 @@ export async function discoverHighwayServices(params: {
         onProgress,
       });
 
-  // Fill province fallback only when exploring a specific known Canadian province/territory
+  // Preserve deliberate null provinceCode values rather than filling from the queried region/pack
   const normalizedLocations = raw.locations.map((loc) => ({
     ...loc,
-    provinceCode: loc.provinceCode ?? regionCode ?? null,
+    provinceCode: loc.provinceCode ?? null,
   }));
 
   const enrichedExits = enrichExitsWithContext(raw.exits, center, activeRoute);
