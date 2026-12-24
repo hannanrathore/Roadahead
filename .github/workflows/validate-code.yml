@@ -1,0 +1,53 @@
+name: Validate Application Code
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Typecheck, Test, Build & Verify Datasets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Run application TypeScript check
+        run: bun run lint
+
+      - name: Run pipeline TypeScript check
+        run: bun run pipeline:typecheck
+
+      - name: Run full test suite
+        run: bun run test
+
+      - name: Run production build
+        run: bun run build
+
+      - name: Validate existing public/datasets/ baseline
+        run: bunx tsx scripts/verifyStagedDatasets.ts --dir=public/datasets --expected-regions=all
