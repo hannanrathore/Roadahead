@@ -51,15 +51,34 @@ export interface ManifestDocument {
   regions: RegionalDatasetManifestEntry[];
 }
 
-function tryComputeNationalTotalsFromStagedArchives(
-  outDir: string,
-  orderedRegions: RegionalDatasetManifestEntry[]
-): RegionalDatasetNationalTotals | undefined {
-  if (orderedRegions.length !== REGIONAL_SOURCE_CONFIGS.length) {
+export function computeNationalTotalsForFullRun(params: {
+  outDir: string;
+  requestedRegionCodes: readonly ProvinceTerritoryCode[];
+  validatedRegionCodes: readonly ProvinceTerritoryCode[];
+  unavailableCount: number;
+  orderedRegions: RegionalDatasetManifestEntry[];
+}): RegionalDatasetNationalTotals | undefined {
+  const {
+    outDir,
+    requestedRegionCodes,
+    validatedRegionCodes,
+    unavailableCount,
+    orderedRegions,
+  } = params;
+
+  const expectedCodes = new Set(REGIONAL_SOURCE_CONFIGS.map((r) => r.regionCode));
+  const requestedUnique = new Set(requestedRegionCodes);
+  const validatedUnique = new Set(validatedRegionCodes);
+
+  if (
+    unavailableCount !== 0 ||
+    requestedUnique.size !== REGIONAL_SOURCE_CONFIGS.length ||
+    validatedUnique.size !== REGIONAL_SOURCE_CONFIGS.length ||
+    orderedRegions.length !== REGIONAL_SOURCE_CONFIGS.length
+  ) {
     return undefined;
   }
 
-  const expectedCodes = new Set(REGIONAL_SOURCE_CONFIGS.map((r) => r.regionCode));
   const packs: RegionalDatasetPack[] = [];
 
   for (const entry of orderedRegions) {
@@ -610,10 +629,15 @@ async function main() {
     a.regionCode.localeCompare(b.regionCode)
   );
 
-  const nationalTotals =
-    unavailableRegions.length === 0
-      ? tryComputeNationalTotalsFromStagedArchives(args.outDir, orderedRegions)
-      : undefined;
+  const nationalTotals = computeNationalTotalsForFullRun({
+    outDir: args.outDir,
+    requestedRegionCodes: args.regions.map((r) => r.regionCode),
+    validatedRegionCodes: builtReports
+      .filter((r) => r.valid)
+      .map((r) => r.regionCode as ProvinceTerritoryCode),
+    unavailableCount: unavailableRegions.length,
+    orderedRegions,
+  });
 
   const manifest: ManifestDocument = {
     schemaVersion: 1,

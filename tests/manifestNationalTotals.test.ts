@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import zlib from 'node:zlib';
+import { computeNationalTotalsForFullRun } from '../pipelines/src/buildRegionalDatasets.ts';
+import { REGIONAL_SOURCE_CONFIGS } from '../pipelines/config/regions.ts';
 import {
   computeNationalTotalsFromPacks,
   isValidNationalTotals,
@@ -11,6 +17,7 @@ import type {
   HighwayServiceLocation,
   ProvinceTerritoryCode,
   RegionalDatasetManifest,
+  RegionalDatasetManifestEntry,
   RegionalDatasetPack,
 } from '../src/types/roadahead.ts';
 
@@ -145,7 +152,6 @@ test('computeNationalTotalsFromPacks deduplicates overlapping locations and exit
     ]
   );
 
-  // Duplicate fuel node 100 uses a different synthetic id to confirm OSM element identity is authoritative
   const qcPack = makePack(
     'QC',
     [
@@ -162,6 +168,7 @@ test('computeNationalTotalsFromPacks deduplicates overlapping locations and exit
   assert.equal(forward.uniqueRecordCount, 3);
   assert.equal(forward.uniqueExitCount, 2);
   assert.equal(forward.uniqueTotalRecords, 5);
+  assert.equal(forward.categoryConflictCount, 0);
   assert.equal(forward.duplicateLocationCopies, 1);
   assert.equal(forward.duplicateExitCopies, 1);
   assert.deepEqual(forward.uniqueRecordsByCategory, {
@@ -170,6 +177,91 @@ test('computeNationalTotalsFromPacks deduplicates overlapping locations and exit
     washroom: 1,
   });
   assert.equal(forward.deduplicationKey, 'osm_element_type_and_id');
+});
+
+test('conflicting categories for the same OSM ID are counted separately and never assigned by pack order', () => {
+  const abPack = makePack('AB', [
+    makeLocation({ id: 'osm-node-900', osmElementType: 'node', osmElementId: 900, category: 'fuel', provinceCode: 'AB' }),
+    makeLocation({ id: 'osm-node-901', osmElementType: 'node', osmElementId: 901, category: 'washroom', provinceCode: 'AB' }),
+  ]);
+  const bcPack = makePack('BC', [
+    makeLocation({ id: 'osm-node-900', osmElementType: 'node', osmElementId: 900, category: 'truck_stop', provinceCode: 'BC' }),
+  ]);
+
+  const forward = computeNationalTotalsFromPacks([abPack, bcPack]);
+  const reversed = computeNationalTotalsFromPacks([bcPack, abPack]);
+
+  assert.deepEqual(forward, reversed);
+  assert.equal(forward.uniqueRecordCount, 2);
+  assert.equal(forward.categoryConflictCount, 1);
+  assert.equal(forward.duplicateLocationCopies, 1);
+  // Conflicting OSM element 900 must NOT appear in either fuel or truck_stop
+  assert.deepEqual(forward.uniqueRecordsByCategory, { washroom: 1 });
+  assert.equal(isValidNationalTotals(forward), true);
+  assert.deepEqual(validateNationalTotalsAgainstPacks(forward, [abPack, bcPack]), []);
+
+  // Tampered conflict counter (dropped or forged) must fail validation
+  const missingConflict = { ...forward, categoryConflictCount: undefined, uniqueRecordsByCategory: { fuel: 1, washroom: 1 } };
+  assert.ok(validateNationalTotalsAgainstPacks(missingConflict, [abPack, bcPack]).some((e) => e.includes('categoryConflictCount')));
+});
+
+test('computeNationalTotalsForFullRun omits totals on partial rebuild even when 12 old packs exist on disk', () => {
+  const publicDir = path.resolve(process.cwd(), 'public/datasets');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ra-nt-fullrun-'));
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(publicDir, 'manifest.json'), 'utf8')
+    ) as RegionalDatasetManifest;
+    for (const file of fs.readdirSync(publicDir)) {
+      fs.copyFileSync(path.join(publicDir, file), path.join(tmpDir, file));
+    }
+
+    const allCodes = REGIONAL_SOURCE_CONFIGS.map((r) => r.regionCode);
+    const orderedRegions = [...manifest.regions].sort((a, b) =>
+      a.regionCode.localeCompare(b.regionCode)
+    ) as RegionalDatasetManifestEntry[];
+
+    // Partial run: only ON requested, even though all 13 files sit on disk
+    const partialResult = computeNationalTotalsForFullRun({
+      outDir: tmpDir,
+      requestedRegionCodes: ['ON'],
+      validatedRegionCodes: ['ON'],
+      unavailableCount: 0,
+      orderedRegions,
+    });
+    assert.equal(partialResult, undefined);
+
+    // Unavailable region present: must omit totals
+    const unavailableResult = computeNationalTotalsForFullRun({
+      outDir: tmpDir,
+      requestedRegionCodes: allCodes,
+      validatedRegionCodes: allCodes.filter((c) => c !== 'YT'),
+      unavailableCount: 1,
+      orderedRegions,
+    });
+    assert.equal(unavailableResult, undefined);
+
+    // Full 13/13 validated run: produces verified totals matching independent decompression
+    const fullResult = computeNationalTotalsForFullRun({
+      outDir: tmpDir,
+      requestedRegionCodes: allCodes,
+      validatedRegionCodes: allCodes,
+      unavailableCount: 0,
+      orderedRegions,
+    });
+    assert.ok(fullResult);
+    assert.equal(isValidNationalTotals(fullResult), true);
+
+    const actualPacks = orderedRegions.map(
+      (r) =>
+        JSON.parse(
+          zlib.gunzipSync(fs.readFileSync(path.join(tmpDir, r.fileName!))).toString('utf8')
+        ) as RegionalDatasetPack
+    );
+    assert.deepEqual(validateNationalTotalsAgainstPacks(fullResult, actualPacks), []);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('computeNationalTotalsFromPacks falls back to record id when OSM element fields are missing', () => {
@@ -202,10 +294,11 @@ test('computeNationalTotalsFromPacks falls back to record id when OSM element fi
   const totals = computeNationalTotalsFromPacks([p1, p2]);
   assert.equal(totals.uniqueRecordCount, 2);
   assert.equal(totals.duplicateLocationCopies, 1);
+  assert.equal(totals.categoryConflictCount, 0);
   assert.deepEqual(totals.uniqueRecordsByCategory, { hotel: 1, rest_area: 1 });
 });
 
-test('validateNationalTotalsAgainstPacks accepts valid totals and catches mismatched or malformed totals', () => {
+test('validateNationalTotalsAgainstPacks accepts valid totals and catches tampered totals', () => {
   const packs = [
     makePack('ON', [
       makeLocation({ id: 'osm-node-1', osmElementType: 'node', osmElementId: 1, category: 'fuel', provinceCode: 'ON' }),
@@ -235,6 +328,7 @@ test('resolveLandingManifestStats uses nationalTotals when valid and preserves p
     uniqueExitCount: 2,
     uniqueTotalRecords: 5,
     uniqueRecordsByCategory: { fuel: 1, ev_charging: 1, washroom: 1 },
+    categoryConflictCount: 0,
     duplicateLocationCopies: 1,
     duplicateExitCopies: 1,
     deduplicationKey: 'osm_element_type_and_id',
@@ -269,7 +363,7 @@ test('resolveLandingManifestStats maintains backward compatibility when national
     makeManifest({
       uniqueRecordCount: 99,
       uniqueExitCount: 0,
-      uniqueTotalRecords: 5, // inconsistent sum
+      uniqueTotalRecords: 5,
       uniqueRecordsByCategory: { fuel: 99 },
     })
   );

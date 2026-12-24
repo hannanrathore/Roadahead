@@ -43,27 +43,32 @@ export function getStableExitOsmKey(
 /**
  * Computes deduplicated national counts across regional dataset packs using stable
  * OSM element identity (`<type>/<id>`, falling back to record `id`).
- * Input packs are sorted by regionCode before scanning so results never depend on input order.
+ *
+ * When multiple copies of the same OSM location disagree on category, that unique
+ * location is counted once in `uniqueRecordCount` and in `categoryConflictCount`,
+ * and is NOT silently assigned to any single category bucket based on pack order.
+ *
+ * Result is completely independent of input pack order.
  */
 export function computeNationalTotalsFromPacks(
   packs: readonly RegionalDatasetPack[]
 ): RegionalDatasetNationalTotals {
-  const orderedPacks = [...packs].sort((a, b) => a.regionCode.localeCompare(b.regionCode));
-
-  const seenLocations = new Map<string, string>();
+  const categoriesByLocationKey = new Map<string, Set<string>>();
   const seenExits = new Set<string>();
-  let duplicateLocationCopies = 0;
+  let totalLocationCopies = 0;
   let duplicateExitCopies = 0;
 
-  for (const pack of orderedPacks) {
+  for (const pack of packs) {
     const locations = Array.isArray(pack.locations) ? pack.locations : [];
     for (const loc of locations) {
+      totalLocationCopies += 1;
       const key = getStableLocationOsmKey(loc);
-      if (seenLocations.has(key)) {
-        duplicateLocationCopies += 1;
-        continue;
+      let cats = categoriesByLocationKey.get(key);
+      if (!cats) {
+        cats = new Set<string>();
+        categoriesByLocationKey.set(key, cats);
       }
-      seenLocations.set(key, loc.category);
+      cats.add(loc.category);
     }
 
     const exits = Array.isArray(pack.exits) ? pack.exits : [];
@@ -78,8 +83,15 @@ export function computeNationalTotalsFromPacks(
   }
 
   const rawCategoryCounts: Record<string, number> = {};
-  for (const category of seenLocations.values()) {
-    rawCategoryCounts[category] = (rawCategoryCounts[category] ?? 0) + 1;
+  let categoryConflictCount = 0;
+
+  for (const categories of categoriesByLocationKey.values()) {
+    if (categories.size === 1) {
+      const onlyCategory = categories.values().next().value!;
+      rawCategoryCounts[onlyCategory] = (rawCategoryCounts[onlyCategory] ?? 0) + 1;
+    } else {
+      categoryConflictCount += 1;
+    }
   }
 
   const uniqueRecordsByCategory: Record<string, number> = {};
@@ -87,14 +99,16 @@ export function computeNationalTotalsFromPacks(
     uniqueRecordsByCategory[category] = rawCategoryCounts[category];
   }
 
-  const uniqueRecordCount = seenLocations.size;
+  const uniqueRecordCount = categoriesByLocationKey.size;
   const uniqueExitCount = seenExits.size;
+  const duplicateLocationCopies = Math.max(0, totalLocationCopies - uniqueRecordCount);
 
   return {
     uniqueRecordCount,
     uniqueExitCount,
     uniqueTotalRecords: uniqueRecordCount + uniqueExitCount,
     uniqueRecordsByCategory,
+    categoryConflictCount,
     duplicateLocationCopies,
     duplicateExitCopies,
     deduplicationKey: 'osm_element_type_and_id',
@@ -103,7 +117,7 @@ export function computeNationalTotalsFromPacks(
 
 /**
  * Validates that an optional manifest `nationalTotals` object is structurally sound
- * and internally consistent.
+ * and internally consistent (backward-compatible when `categoryConflictCount` is omitted).
  */
 export function isValidNationalTotals(value: unknown): value is RegionalDatasetNationalTotals {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -118,6 +132,12 @@ export function isValidNationalTotals(value: unknown): value is RegionalDatasetN
     return false;
   }
   if (candidate.uniqueTotalRecords !== candidate.uniqueRecordCount + candidate.uniqueExitCount) {
+    return false;
+  }
+  if (
+    candidate.categoryConflictCount !== undefined &&
+    !isNonNegativeInteger(candidate.categoryConflictCount)
+  ) {
     return false;
   }
   if (
@@ -146,11 +166,16 @@ export function isValidNationalTotals(value: unknown): value is RegionalDatasetN
     }
     categorySum += count;
   }
-  return categorySum === candidate.uniqueRecordCount;
+  const conflictCount =
+    candidate.categoryConflictCount !== undefined
+      ? (candidate.categoryConflictCount as number)
+      : 0;
+  return categorySum + conflictCount === candidate.uniqueRecordCount;
 }
 
 /**
  * Independently verifies a manifest's `nationalTotals` against the actual regional packs.
+ * Validates unique counts, category totals, duplicate copy counters, and conflict counters.
  * Returns an array of mismatch descriptions (empty when valid).
  */
 export function validateNationalTotalsAgainstPacks(
@@ -179,6 +204,15 @@ export function validateNationalTotalsAgainstPacks(
       `nationalTotals.uniqueTotalRecords (${manifestTotals.uniqueTotalRecords}) != recalculated (${expected.uniqueTotalRecords}).`
     );
   }
+
+  const actualConflicts = manifestTotals.categoryConflictCount ?? 0;
+  const expectedConflicts = expected.categoryConflictCount ?? 0;
+  if (actualConflicts !== expectedConflicts) {
+    errors.push(
+      `nationalTotals.categoryConflictCount (${actualConflicts}) != recalculated (${expectedConflicts}).`
+    );
+  }
+
   if (
     manifestTotals.duplicateLocationCopies !== undefined &&
     manifestTotals.duplicateLocationCopies !== expected.duplicateLocationCopies

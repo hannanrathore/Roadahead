@@ -229,7 +229,7 @@ function main(): void {
         errors.push(...totalsErrors);
       } else {
         console.log(
-          `PASS nationalTotals | uniqueServices=${manifest.nationalTotals.uniqueRecordCount} | uniqueExits=${manifest.nationalTotals.uniqueExitCount} | uniqueTotal=${manifest.nationalTotals.uniqueTotalRecords} | rawSum=${totalServices + totalExits}`
+          `PASS nationalTotals | uniqueServices=${manifest.nationalTotals.uniqueRecordCount} | uniqueExits=${manifest.nationalTotals.uniqueExitCount} | uniqueTotal=${manifest.nationalTotals.uniqueTotalRecords} | conflicts=${manifest.nationalTotals.categoryConflictCount ?? 0} | rawSum=${totalServices + totalExits}`
         );
       }
     }

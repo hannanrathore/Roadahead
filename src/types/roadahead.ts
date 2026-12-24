@@ -528,6 +528,7 @@ export interface RegionalDatasetNationalTotals {
   uniqueExitCount: number;
   uniqueTotalRecords: number;
   uniqueRecordsByCategory: Record<string, number>;
+  categoryConflictCount?: number;
   duplicateLocationCopies?: number;
   duplicateExitCopies?: number;
   deduplicationKey?: 'osm_element_type_and_id';
