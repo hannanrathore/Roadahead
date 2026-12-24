@@ -1,0 +1,280 @@
+name: Verify Overlaps with Authoritative StatCan 2021 & Full OSM Geometry
+
+on:
+  workflow_dispatch:
+    inputs:
+      review_run_id:
+        description: 'GitHub Actions run ID containing OVERLAP_RECORD_LEVEL_REVIEW.json'
+        required: true
+        default: '51500133663'
+        type: string
+      review_artifact_name:
+        description: 'Artifact name containing OVERLAP_RECORD_LEVEL_REVIEW.json'
+        required: true
+        default: 'roadahead-overlap-record-review-51438363402'
+        type: string
+      dataset_run_id:
+        description: 'Original dataset run ID (used to read manifest.json snapshotDate per region)'
+        required: true
+        default: '50920911899'
+        type: string
+      dataset_artifact_name:
+        description: 'Original dataset artifact name (read-only manifest lookup)'
+        required: true
+        default: 'roadahead-regional-osm-datasets'
+        type: string
+      default_snapshot_date:
+        description: 'Fallback YYYY-MM-DD snapshot date if manifest.json is unavailable'
+        required: true
+        default: '2026-12-20'
+        type: string
+      expected_overlap_count:
+        description: 'Expected exact number of unique overlapping records'
+        required: true
+        default: '806'
+        type: string
+      max_summary_bytes:
+        description: 'Max UTF-8 bytes per job summary part (10000..950000)'
+        required: true
+        default: '850000'
+        type: string
+      use_dated_pbf_snapshots:
+        description: 'Recover way/relation geometry from archived Geofabrik dated PBF snapshots first'
+        required: false
+        default: true
+        type: boolean
+      use_overpass_fallback:
+        description: 'Use polite batched Overpass fallback if any way/relation is missing or incomplete'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  collect-and-verify:
+    name: Collect Authoritative Evidence, Verify & Overview
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      total_parts: ${{ steps.classify.outputs.total_parts }}
+      matrix_json: ${{ steps.classify.outputs.matrix_json }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install repository dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Install osmium-tool and isolated GIS Python packages (shapely, pyproj)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool curl
+          python3 -m pip install --quiet --upgrade pip
+          python3 -m pip install --quiet shapely pyproj
+          osmium --version | head -n 1
+
+      - name: Validate workflow inputs
+        env:
+          REVIEW_RUN_ID: ${{ inputs.review_run_id }}
+          REVIEW_ARTIFACT_NAME: ${{ inputs.review_artifact_name }}
+          DATASET_RUN_ID: ${{ inputs.dataset_run_id }}
+          DATASET_ARTIFACT_NAME: ${{ inputs.dataset_artifact_name }}
+          DEFAULT_SNAPSHOT_DATE: ${{ inputs.default_snapshot_date }}
+          EXPECTED_OVERLAP_COUNT: ${{ inputs.expected_overlap_count }}
+          MAX_SUMMARY_BYTES: ${{ inputs.max_summary_bytes }}
+        run: |
+          if ! [[ "${REVIEW_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid review_run_id '${REVIEW_RUN_ID}'."
+            exit 1
+          fi
+          if [ -z "${REVIEW_ARTIFACT_NAME}" ] || ! [[ "${REVIEW_ARTIFACT_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid review_artifact_name '${REVIEW_ARTIFACT_NAME}'."
+            exit 1
+          fi
+          if ! [[ "${DATASET_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid dataset_run_id '${DATASET_RUN_ID}'."
+            exit 1
+          fi
+          if [ -z "${DATASET_ARTIFACT_NAME}" ] || ! [[ "${DATASET_ARTIFACT_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid dataset_artifact_name '${DATASET_ARTIFACT_NAME}'."
+            exit 1
+          fi
+          if ! [[ "${DEFAULT_SNAPSHOT_DATE}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::Invalid default_snapshot_date '${DEFAULT_SNAPSHOT_DATE}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_OVERLAP_COUNT}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid expected_overlap_count '${EXPECTED_OVERLAP_COUNT}'."
+            exit 1
+          fi
+          if ! [[ "${MAX_SUMMARY_BYTES}" =~ ^[0-9]+$ ]] || [ "${MAX_SUMMARY_BYTES}" -lt 10000 ] || [ "${MAX_SUMMARY_BYTES}" -gt 950000 ]; then
+            echo "::error::Invalid max_summary_bytes '${MAX_SUMMARY_BYTES}'."
+            exit 1
+          fi
+
+      - name: Download overlap review JSON artifact (read-only)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.review_artifact_name }}
+          run-id: ${{ inputs.review_run_id }}
+          github-token: ${{ github.token }}
+          path: review-input
+
+      - name: Download original dataset artifact for manifest snapshot dates (read-only)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.dataset_artifact_name }}
+          run-id: ${{ inputs.dataset_run_id }}
+          github-token: ${{ github.token }}
+          path: dataset-manifest-input
+
+      - name: Locate input JSON and optional manifest.json
+        id: locate_inputs
+        run: |
+          set -euo pipefail
+          REVIEW_JSON="$(find review-input -type f -name 'OVERLAP_RECORD_LEVEL_REVIEW.json' | head -n 1 || true)"
+          if [ -z "${REVIEW_JSON}" ] || [ ! -s "${REVIEW_JSON}" ]; then
+            echo "::error::Could not locate OVERLAP_RECORD_LEVEL_REVIEW.json."
+            exit 1
+          fi
+          MANIFEST_JSON="$(find dataset-manifest-input -type f -name 'manifest.json' 2>/dev/null | head -n 1 || true)"
+          echo "review_json=${REVIEW_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "manifest_json=${MANIFEST_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "Review JSON: ${REVIEW_JSON}"
+          echo "Manifest JSON: ${MANIFEST_JSON:-not found (will use default_snapshot_date)}"
+
+      - name: Collect StatCan 2021 boundaries and OSM geometry evidence
+        env:
+          REVIEW_JSON: ${{ steps.locate_inputs.outputs.review_json }}
+          MANIFEST_JSON: ${{ steps.locate_inputs.outputs.manifest_json }}
+          DEFAULT_SNAPSHOT_DATE: ${{ inputs.default_snapshot_date }}
+          USE_PBF: ${{ inputs.use_dated_pbf_snapshots }}
+          USE_OVERPASS: ${{ inputs.use_overpass_fallback }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ -n "${MANIFEST_JSON}" ]; then
+            EXTRA_ARGS+=("--manifest-json=${MANIFEST_JSON}")
+          fi
+          if [ "${USE_PBF}" != "true" ]; then
+            EXTRA_ARGS+=("--skip-pbf")
+          fi
+          if [ "${USE_OVERPASS}" != "true" ]; then
+            EXTRA_ARGS+=("--skip-overpass")
+          fi
+          python3 scripts/collectAuthoritativeOverlapEvidence.py \
+            --review-json="${REVIEW_JSON}" \
+            --out-json=work/spatial-evidence.json \
+            --cache-dir=work/statcan-cache \
+            --default-snapshot-date="${DEFAULT_SNAPSHOT_DATE}" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Run authoritative classification, sensitivity analysis, and exact-once report builder
+        id: classify
+        env:
+          REVIEW_JSON: ${{ steps.locate_inputs.outputs.review_json }}
+          REVIEW_RUN_ID: ${{ inputs.review_run_id }}
+          REVIEW_ARTIFACT_NAME: ${{ inputs.review_artifact_name }}
+          EXPECTED_OVERLAP_COUNT: ${{ inputs.expected_overlap_count }}
+          MAX_SUMMARY_BYTES: ${{ inputs.max_summary_bytes }}
+        run: |
+          bunx tsx scripts/verifyOverlapsAuthoritative.ts \
+            --review-json="${REVIEW_JSON}" \
+            --evidence-json=work/spatial-evidence.json \
+            --out-dir=auth-verification-out \
+            --review-run-id="${REVIEW_RUN_ID}" \
+            --review-artifact-name="${REVIEW_ARTIFACT_NAME}" \
+            --expected-overlap-count="${EXPECTED_OVERLAP_COUNT}" \
+            --max-summary-bytes="${MAX_SUMMARY_BYTES}" \
+            --github-output="${GITHUB_OUTPUT}"
+
+      - name: Write overview, sensitivity tables, and TOC to job summary
+        if: always()
+        run: |
+          if [ -f "auth-verification-out/overview.md" ]; then
+            cat auth-verification-out/overview.md >> "${GITHUB_STEP_SUMMARY}"
+          else
+            {
+              echo "## RoadAhead Authoritative Overlap Verification"
+              echo "Overview was not generated — inspect the failed step above."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload read-only authoritative verification report artifact
+        if: always() && hashFiles('auth-verification-out/AUTHORITATIVE_OVERLAP_VERIFICATION.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: roadahead-authoritative-overlap-verification-${{ inputs.review_run_id }}
+          path: |
+            auth-verification-out/AUTHORITATIVE_OVERLAP_VERIFICATION.json
+            auth-verification-out/overview.md
+            auth-verification-out/part-*.md
+            work/spatial-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary downloads and boundary cache
+        if: always()
+        run: rm -rf review-input dataset-manifest-input work/statcan-cache
+
+  render-parts:
+    name: ${{ matrix.job_name }}
+    needs: collect-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJson(needs.collect-and-verify.outputs.matrix_json) }}
+
+    steps:
+      - name: Download rendered part from current run artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: roadahead-authoritative-overlap-verification-${{ inputs.review_run_id }}
+          path: rendered-parts
+
+      - name: Write part report directly to job summary
+        env:
+          PART_NUMBER: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          PART_FILE="rendered-parts/auth-verification-out/part-${PART_NUMBER}.md"
+          if [ ! -f "${PART_FILE}" ]; then
+            PART_FILE="$(find rendered-parts -type f -name "part-${PART_NUMBER}.md" | head -n 1 || true)"
+          fi
+          if [ -z "${PART_FILE}" ] || [ ! -s "${PART_FILE}" ]; then
+            echo "::error::Missing rendered summary part-${PART_NUMBER}.md."
+            exit 1
+          fi
+          cat "${PART_FILE}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Clean up temporary downloaded part files
+        if: always()
+        run: rm -rf rendered-parts

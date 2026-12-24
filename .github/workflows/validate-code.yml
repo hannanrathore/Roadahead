@@ -51,3 +51,34 @@ jobs:
 
       - name: Validate existing public/datasets/ baseline
         run: bunx tsx scripts/verifyStagedDatasets.ts --dir=public/datasets --expected-regions=all
+
+  validate-python:
+    name: Python Authoritative Verification Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install real GIS dependencies (shapely, pyproj)
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "shapely>=2.0,<3" "pyproj>=3.6,<4"
+
+      - name: Verify real shapely and pyproj imports
+        run: |
+          python3 -c "import shapely, pyproj; from shapely.validation import make_valid; from shapely.strtree import STRtree; from pyproj import Transformer; print(f'shapely={shapely.__version__} pyproj={pyproj.__version__}')"
+
+      - name: Syntax-check authoritative collector and unit tests
+        run: python3 -m py_compile scripts/collectAuthoritativeOverlapEvidence.py tests/test_collect_authoritative_overlap_evidence.py
+
+      - name: Run Python authoritative verification unit tests
+        run: python3 -m unittest -v tests/test_collect_authoritative_overlap_evidence.py
