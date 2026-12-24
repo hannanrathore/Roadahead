@@ -1,0 +1,233 @@
+name: Render Overlap Record-Level Review in Job Summary
+
+on:
+  workflow_dispatch:
+    inputs:
+      review_run_id:
+        description: 'GitHub Actions run ID containing OVERLAP_RECORD_LEVEL_REVIEW.json'
+        required: true
+        default: '51500133663'
+        type: string
+      review_artifact_name:
+        description: 'Exact artifact name uploaded by the overlap record review run'
+        required: true
+        default: 'roadahead-overlap-record-review-51438363402'
+        type: string
+      expected_dataset_run_id:
+        description: 'Expected dataset source run ID recorded inside the review JSON provenance'
+        required: true
+        default: '50920911899'
+        type: string
+      expected_overlap_count:
+        description: 'Expected exact number of overlapping records to verify'
+        required: true
+        default: '806'
+        type: string
+      max_summary_bytes:
+        description: 'Max UTF-8 bytes per job summary part (10000..950000; GitHub step cap is 1 MiB)'
+        required: true
+        default: '850000'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prepare:
+    name: Overview, Totals & Split Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      input_json_sha256: ${{ steps.plan.outputs.input_json_sha256 }}
+      total_parts: ${{ steps.plan.outputs.total_parts }}
+      matrix_json: ${{ steps.plan.outputs.matrix_json }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Validate workflow inputs
+        env:
+          REVIEW_RUN_ID: ${{ inputs.review_run_id }}
+          REVIEW_ARTIFACT_NAME: ${{ inputs.review_artifact_name }}
+          EXPECTED_DATASET_RUN_ID: ${{ inputs.expected_dataset_run_id }}
+          EXPECTED_OVERLAP_COUNT: ${{ inputs.expected_overlap_count }}
+          MAX_SUMMARY_BYTES: ${{ inputs.max_summary_bytes }}
+        run: |
+          if ! [[ "${REVIEW_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid review_run_id '${REVIEW_RUN_ID}'."
+            exit 1
+          fi
+          if [ -z "${REVIEW_ARTIFACT_NAME}" ] || ! [[ "${REVIEW_ARTIFACT_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid review_artifact_name '${REVIEW_ARTIFACT_NAME}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_DATASET_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid expected_dataset_run_id '${EXPECTED_DATASET_RUN_ID}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_OVERLAP_COUNT}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid expected_overlap_count '${EXPECTED_OVERLAP_COUNT}'."
+            exit 1
+          fi
+          if ! [[ "${MAX_SUMMARY_BYTES}" =~ ^[0-9]+$ ]] || [ "${MAX_SUMMARY_BYTES}" -lt 10000 ] || [ "${MAX_SUMMARY_BYTES}" -gt 950000 ]; then
+            echo "::error::Invalid max_summary_bytes '${MAX_SUMMARY_BYTES}'. Must be an integer between 10000 and 950000."
+            exit 1
+          fi
+
+      - name: Download existing review artifact (read-only)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.review_artifact_name }}
+          run-id: ${{ inputs.review_run_id }}
+          github-token: ${{ github.token }}
+          path: review-input
+
+      - name: Locate OVERLAP_RECORD_LEVEL_REVIEW.json
+        id: locate_json
+        run: |
+          set -euo pipefail
+          FOUND="$(find review-input -type f -name 'OVERLAP_RECORD_LEVEL_REVIEW.json' | head -n 1 || true)"
+          if [ -z "${FOUND}" ] || [ ! -s "${FOUND}" ]; then
+            echo "::error::Could not locate non-empty OVERLAP_RECORD_LEVEL_REVIEW.json inside downloaded artifact."
+            find review-input -maxdepth 4 -ls || true
+            exit 1
+          fi
+          echo "input_json=${FOUND}" >> "${GITHUB_OUTPUT}"
+          echo "Located review JSON: ${FOUND}"
+
+      - name: Render, split, and verify all records exactly once
+        id: plan
+        env:
+          INPUT_JSON: ${{ steps.locate_json.outputs.input_json }}
+          REVIEW_RUN_ID: ${{ inputs.review_run_id }}
+          REVIEW_ARTIFACT_NAME: ${{ inputs.review_artifact_name }}
+          EXPECTED_DATASET_RUN_ID: ${{ inputs.expected_dataset_run_id }}
+          EXPECTED_OVERLAP_COUNT: ${{ inputs.expected_overlap_count }}
+          MAX_SUMMARY_BYTES: ${{ inputs.max_summary_bytes }}
+        run: |
+          bunx tsx scripts/renderOverlapReviewSummary.ts \
+            --mode=plan \
+            --input="${INPUT_JSON}" \
+            --out-dir=summary-out \
+            --review-run-id="${REVIEW_RUN_ID}" \
+            --review-artifact-name="${REVIEW_ARTIFACT_NAME}" \
+            --expected-dataset-run-id="${EXPECTED_DATASET_RUN_ID}" \
+            --expected-overlap-count="${EXPECTED_OVERLAP_COUNT}" \
+            --max-summary-bytes="${MAX_SUMMARY_BYTES}" \
+            --github-output="${GITHUB_OUTPUT}"
+
+      - name: Write overview, TOC, and pair totals to job summary
+        if: always()
+        run: |
+          if [ -f "summary-out/overview.md" ]; then
+            cat summary-out/overview.md >> "${GITHUB_STEP_SUMMARY}"
+          else
+            {
+              echo "## RoadAhead Overlap Record-Level Review"
+              echo "Overview generation failed — inspect the failed step above."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Clean up temporary directories
+        if: always()
+        run: rm -rf review-input summary-out
+
+  render-parts:
+    name: ${{ matrix.job_name }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix_json) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Download existing review artifact (read-only)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.review_artifact_name }}
+          run-id: ${{ inputs.review_run_id }}
+          github-token: ${{ github.token }}
+          path: review-input
+
+      - name: Locate OVERLAP_RECORD_LEVEL_REVIEW.json
+        id: locate_json
+        run: |
+          set -euo pipefail
+          FOUND="$(find review-input -type f -name 'OVERLAP_RECORD_LEVEL_REVIEW.json' | head -n 1 || true)"
+          if [ -z "${FOUND}" ] || [ ! -s "${FOUND}" ]; then
+            echo "::error::Could not locate non-empty OVERLAP_RECORD_LEVEL_REVIEW.json inside downloaded artifact."
+            exit 1
+          fi
+          echo "input_json=${FOUND}" >> "${GITHUB_OUTPUT}"
+
+      - name: Render verified part Markdown
+        env:
+          INPUT_JSON: ${{ steps.locate_json.outputs.input_json }}
+          REVIEW_RUN_ID: ${{ inputs.review_run_id }}
+          REVIEW_ARTIFACT_NAME: ${{ inputs.review_artifact_name }}
+          EXPECTED_DATASET_RUN_ID: ${{ inputs.expected_dataset_run_id }}
+          EXPECTED_OVERLAP_COUNT: ${{ inputs.expected_overlap_count }}
+          MAX_SUMMARY_BYTES: ${{ inputs.max_summary_bytes }}
+          EXPECTED_JSON_SHA256: ${{ needs.prepare.outputs.input_json_sha256 }}
+          PART_NUMBER: ${{ matrix.part }}
+        run: |
+          bunx tsx scripts/renderOverlapReviewSummary.ts \
+            --mode=part \
+            --part="${PART_NUMBER}" \
+            --input="${INPUT_JSON}" \
+            --out-dir=summary-out \
+            --review-run-id="${REVIEW_RUN_ID}" \
+            --review-artifact-name="${REVIEW_ARTIFACT_NAME}" \
+            --expected-dataset-run-id="${EXPECTED_DATASET_RUN_ID}" \
+            --expected-overlap-count="${EXPECTED_OVERLAP_COUNT}" \
+            --expected-json-sha256="${EXPECTED_JSON_SHA256}" \
+            --max-summary-bytes="${MAX_SUMMARY_BYTES}"
+
+      - name: Write part report to job summary
+        env:
+          PART_NUMBER: ${{ matrix.part }}
+        run: |
+          cat "summary-out/part-${PART_NUMBER}.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Clean up temporary directories
+        if: always()
+        run: rm -rf review-input summary-out
