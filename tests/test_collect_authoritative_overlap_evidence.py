@@ -1,9 +1,12 @@
 import importlib.util
+import io
 import json
+import struct
 import sys
 import tempfile
 import types
 import unittest
+import urllib.error
 import urllib.parse
 from pathlib import Path
 from unittest import mock
@@ -16,11 +19,66 @@ _USING_GIS_STUBS = False
 if importlib.util.find_spec("pyproj") is None or importlib.util.find_spec("shapely") is None:
     _USING_GIS_STUBS = True
 
+    def _ring_bbox(ring):
+        xs = [p[0] for p in ring]
+        ys = [p[1] for p in ring]
+        return (min(xs), min(ys), max(xs), max(ys))
+
+    def _ring_area(ring):
+        total = 0.0
+        for i in range(len(ring) - 1):
+            total += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+        return abs(total) * 0.5
+
+    class _StubPoint:
+        def __init__(self, x, y=None):
+            if y is None and isinstance(x, (list, tuple)):
+                self.x, self.y = float(x[0]), float(x[1])
+            else:
+                self.x, self.y = float(x), float(y)
+            self.geom_type = "Point"
+            self.area = 0.0
+            self.is_valid = True
+
     class _StubGeom:
-        def __init__(self, geom_type: str = "Polygon", area: float = 1_000_000.0, is_valid: bool = True):
+        def __init__(self, shell=None, holes=None, geom_type: str = "Polygon", area: float | None = None, is_valid: bool = True):
             self.geom_type = geom_type
-            self.area = area
             self.is_valid = is_valid
+            self.exterior = shell
+            self.interiors = list(holes or [])
+            if isinstance(shell, list) and shell and isinstance(shell[0], (list, tuple)):
+                self._bbox = _ring_bbox(shell)
+                computed = _ring_area(shell) - sum(_ring_area(h) for h in self.interiors)
+                self.area = max(0.0, computed) if area is None else area
+            elif isinstance(shell, list) and shell and hasattr(shell[0], "area"):
+                self.geoms = shell
+                self.geom_type = "MultiPolygon" if geom_type == "Polygon" else geom_type
+                self.area = sum(p.area for p in shell) if area is None else area
+                self._bbox = None
+            else:
+                self._bbox = None
+                self.area = 1_000_000.0 if area is None else area
+
+        def representative_point(self):
+            if self._bbox:
+                return _StubPoint((self._bbox[0] + self._bbox[2]) * 0.5, (self._bbox[1] + self._bbox[3]) * 0.5)
+            return _StubPoint(0.0, 0.0)
+
+        def contains(self, pt):
+            if not self._bbox or not hasattr(pt, "x"):
+                return False
+            return self._bbox[0] < pt.x < self._bbox[2] and self._bbox[1] < pt.y < self._bbox[3]
+
+    class _StubSTRtree:
+        def __init__(self, geoms):
+            self._geoms = list(geoms)
+
+        def query(self, target):
+            out = []
+            for idx, g in enumerate(self._geoms):
+                if g.contains(target):
+                    out.append(idx)
+            return out
 
     class _StubTransformer:
         @classmethod
@@ -36,8 +94,9 @@ if importlib.util.find_spec("pyproj") is None or importlib.util.find_spec("shape
 
     shapely_mod = types.ModuleType("shapely")
     geom_mod = types.ModuleType("shapely.geometry")
-    for _name in ("GeometryCollection", "LineString", "MultiLineString", "MultiPolygon", "Point", "Polygon"):
+    for _name in ("GeometryCollection", "LineString", "MultiLineString", "MultiPolygon", "Polygon"):
         setattr(geom_mod, _name, _StubGeom)
+    geom_mod.Point = _StubPoint  # type: ignore[attr-defined]
     geom_mod.shape = lambda g: _StubGeom(geom_type=(g or {}).get("type", "Polygon"))  # type: ignore[attr-defined]
 
     ops_mod = types.ModuleType("shapely.ops")
@@ -47,7 +106,7 @@ if importlib.util.find_spec("pyproj") is None or importlib.util.find_spec("shape
     ops_mod.unary_union = lambda parts: _StubGeom(geom_type="MultiPolygon", area=sum(p.area for p in parts))  # type: ignore[attr-defined]
 
     strtree_mod = types.ModuleType("shapely.strtree")
-    strtree_mod.STRtree = object  # type: ignore[attr-defined]
+    strtree_mod.STRtree = _StubSTRtree  # type: ignore[attr-defined]
 
     validation_mod = types.ModuleType("shapely.validation")
     validation_mod.explain_validity = lambda _g: "valid"  # type: ignore[attr-defined]
@@ -65,6 +124,7 @@ from pyproj import Transformer  # noqa: E402
 
 def _make_service_meta(
     *,
+    name: str = "PR - lpr_000b21s_e",
     wkid: int | None = 3347,
     latest_wkid: int | None = None,
     supports_pagination: bool = True,
@@ -78,7 +138,7 @@ def _make_service_meta(
     if latest_wkid is not None:
         sr["latestWkid"] = latest_wkid
     meta: dict = {
-        "name": "PR - lpr_000b21s_e",
+        "name": name,
         "extent": {"spatialReference": sr},
         "maxRecordCount": max_record_count,
         "advancedQueryCapabilities": {
@@ -90,6 +150,139 @@ def _make_service_meta(
     if oid_field:
         meta["objectIdField"] = oid_field
     return meta
+
+
+def _make_mapserver_meta(pub_date: str = "2022-09-21", doc_version: str = "3.1.0", current_version: float = 11.5) -> dict:
+    return {
+        "serviceDescription": f"Statistics Canada 2021 Boundary File Date: {pub_date} (Publication)",
+        "documentInfo": {"Version": doc_version},
+        "currentVersion": current_version,
+        "copyrightText": "Statistics Canada - Open Government Licence - Canada",
+    }
+
+
+def _pb_varint(n: int) -> bytes:
+    assert n >= 0
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def _pb_zigzag(n: int) -> int:
+    return (n << 1) ^ (n >> 63) if n < 0 else (n << 1)
+
+
+def _pb_tag(field: int, wt: int) -> bytes:
+    return _pb_varint((field << 3) | wt)
+
+
+def _pb_msg(field: int, payload: bytes) -> bytes:
+    return _pb_tag(field, 2) + _pb_varint(len(payload)) + payload
+
+
+def _pb_str(field: int, s: str) -> bytes:
+    return _pb_msg(field, s.encode("utf-8"))
+
+
+def _pb_bool_or_uint(field: int, v: int) -> bytes:
+    return _pb_tag(field, 0) + _pb_varint(v)
+
+
+def _pb_double(field: int, v: float) -> bytes:
+    return _pb_tag(field, 1) + struct.pack("<d", v)
+
+
+def _make_cw_square_ring(x0: float, y0: float, size: float = 1000.0) -> list[list[float]]:
+    # Clockwise ring (negative signed area) = Esri exterior shell
+    return [
+        [x0, y0],
+        [x0, y0 + size],
+        [x0 + size, y0 + size],
+        [x0 + size, y0],
+        [x0, y0],
+    ]
+
+
+def _make_ccw_square_ring(x0: float, y0: float, size: float = 200.0) -> list[list[float]]:
+    # Counter-clockwise ring (positive signed area) = Esri hole
+    return [
+        [x0, y0],
+        [x0 + size, y0],
+        [x0 + size, y0 + size],
+        [x0, y0 + size],
+        [x0, y0],
+    ]
+
+
+def _encode_esri_pbf_fc(
+    features: list[dict],
+    *,
+    wkid: int = 3347,
+    exceeded: bool = False,
+    geom_type: int = 3,
+    origin: int = 0,
+    scale_x: float = 0.001,
+    scale_y: float = 0.001,
+    translate_x: float = 0.0,
+    translate_y: float = 10_000_000.0,
+    corrupt_coord_count: bool = False,
+) -> bytes:
+    """Offline encoder for Esri FeatureCollectionPBuffer matching FeatureCollection.proto."""
+    sr = _pb_bool_or_uint(1, wkid) + _pb_bool_or_uint(2, wkid)
+    scale = _pb_double(1, scale_x) + _pb_double(2, scale_y)
+    translate = _pb_double(1, translate_x) + _pb_double(2, translate_y)
+    transform_msg = _pb_bool_or_uint(1, origin) + _pb_msg(2, scale) + _pb_msg(3, translate)
+
+    fr = bytearray()
+    fr += _pb_str(1, "OBJECTID")
+    fr += _pb_bool_or_uint(7, geom_type)
+    fr += _pb_msg(8, sr)
+    fr += _pb_bool_or_uint(9, 1 if exceeded else 0)
+    fr += _pb_msg(12, transform_msg)
+    fr += _pb_msg(13, _pb_str(1, "OBJECTID") + _pb_bool_or_uint(2, 6))
+    fr += _pb_msg(13, _pb_str(1, "PRUID") + _pb_bool_or_uint(2, 4))
+
+    for feat in features:
+        fmsg = bytearray()
+        oid = feat.get("objectId")
+        if oid is None:
+            fmsg += _pb_msg(1, _pb_bool_or_uint(10, 1))
+        else:
+            fmsg += _pb_msg(1, _pb_bool_or_uint(5, int(oid)))
+        pruid = feat.get("pruid")
+        if pruid is None:
+            fmsg += _pb_msg(1, _pb_bool_or_uint(10, 1))
+        else:
+            fmsg += _pb_msg(1, _pb_str(1, str(pruid)))
+
+        lengths = bytearray()
+        coords = bytearray()
+        for ring in feat["rings"]:
+            lengths += _pb_varint(len(ring))
+            prev_x = 0
+            prev_y = 0
+            for px, py in ring:
+                qx = round((px - translate_x) / scale_x)
+                qy = round(((translate_y - py) if origin == 0 else (py - translate_y)) / scale_y)
+                dx = qx - prev_x
+                dy = qy - prev_y
+                prev_x, prev_y = qx, qy
+                coords += _pb_varint(_pb_zigzag(dx))
+                coords += _pb_varint(_pb_zigzag(dy))
+        if corrupt_coord_count:
+            coords += _pb_varint(_pb_zigzag(1))
+
+        gmsg = _pb_bool_or_uint(1, geom_type) + _pb_msg(2, bytes(lengths)) + _pb_msg(3, bytes(coords))
+        fmsg += _pb_msg(2, gmsg)
+        fr += _pb_msg(15, bytes(fmsg))
+
+    return _pb_msg(2, _pb_msg(1, bytes(fr)))
 
 
 def _make_square_feature(
@@ -309,6 +502,8 @@ class TestStatcanIntegrity(unittest.TestCase):
 
     def test_load_statcan_layer_complete_all_13_pruids(self) -> None:
         def fake_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*") -> tuple[bytes, dict]:
+            if "/MapServer?f=json" in url:
+                return json.dumps(_make_mapserver_meta()).encode("utf-8"), {}
             if "?f=json" in url:
                 return json.dumps(_make_service_meta(wkid=3347)).encode("utf-8"), {}
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
@@ -323,10 +518,14 @@ class TestStatcanIntegrity(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             meta, geoms = collector.load_statcan_layer(
-                "cartographic_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=fake_get
+                "cartographic_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=fake_get, prefer_national_pbf=False
             )
             self.assertEqual(meta["status"], "complete")
             self.assertEqual(meta["nativeCrs"], "EPSG:3347")
+            self.assertEqual(meta["sourceFormat"], "arcgis_geojson_per_region")
+            self.assertEqual(meta["publicationDate"], "2022-09-21")
+            self.assertEqual(meta["documentVersion"], "3.1.0")
+            self.assertTrue(collector._is_sha256_hex(meta["combinedSha256"]))
             self.assertEqual(len(meta["regionsLoaded"]), 13)
             self.assertEqual(meta["regionsMissing"], [])
             self.assertEqual(meta["errors"], [])
@@ -335,6 +534,8 @@ class TestStatcanIntegrity(unittest.TestCase):
 
     def test_load_statcan_layer_missing_pruid_marks_partial_and_fails_validation(self) -> None:
         def fake_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*") -> tuple[bytes, dict]:
+            if "/MapServer?f=json" in url:
+                return json.dumps(_make_mapserver_meta()).encode("utf-8"), {}
             if "?f=json" in url:
                 return json.dumps(_make_service_meta(wkid=3347)).encode("utf-8"), {}
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
@@ -344,7 +545,7 @@ class TestStatcanIntegrity(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             meta, _geoms = collector.load_statcan_layer(
-                "cartographic_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=fake_get
+                "cartographic_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=fake_get, prefer_national_pbf=False
             )
             self.assertEqual(meta["status"], "partial")
             self.assertEqual(len(meta["regionsLoaded"]), 12)
@@ -355,7 +556,7 @@ class TestStatcanIntegrity(unittest.TestCase):
     def test_load_statcan_layer_unexpected_crs_marks_error_and_fails_validation(self) -> None:
         def fake_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*") -> tuple[bytes, dict]:
             if "?f=json" in url:
-                return json.dumps(_make_service_meta(wkid=4326)).encode("utf-8"), {}
+                return json.dumps(_make_service_meta(name="PR - lpr_000a21s_e", wkid=4326)).encode("utf-8"), {}
             raise AssertionError("Should not download province geometries after CRS check fails")
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -598,6 +799,326 @@ class TestStatcanIntegrity(unittest.TestCase):
         self.assertTrue(collector.evaluate_changed_after_snapshot("2026-12-20T20:00:00-05:00", cutoff))
         # 2026-12-21T01:00:00+02:00 == 2026-12-20T23:00:00Z (before cutoff!)
         self.assertFalse(collector.evaluate_changed_after_snapshot("2026-12-21T01:00:00+02:00", cutoff))
+
+
+class _FakeHTTPResponse:
+    def __init__(self, body: bytes, url: str = "https://example.invalid/query", headers: dict | None = None):
+        self._body = body
+        self._url = url
+        self.headers = headers or {}
+
+    def read(self) -> bytes:
+        return self._body
+
+    def geturl(self) -> str:
+        return self._url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+
+class TestStatcanReliabilityAndPbf(unittest.TestCase):
+    def setUp(self) -> None:
+        self.to_3347 = Transformer.from_crs("EPSG:4326", "EPSG:3347", always_xy=True)
+
+    def test_retry_delay_backoff_jitter_and_retry_after(self) -> None:
+        d1 = collector.compute_retry_delay_seconds(1, base=2.0, cap=45.0, jitter_fn=lambda _a, _b: 0.75)
+        d2 = collector.compute_retry_delay_seconds(2, base=2.0, cap=45.0, jitter_fn=lambda _a, _b: 1.0)
+        d6 = collector.compute_retry_delay_seconds(6, base=2.0, cap=45.0, jitter_fn=lambda _a, _b: 1.0)
+        self.assertEqual(d1, 1.5)
+        self.assertEqual(d2, 4.0)
+        self.assertEqual(d6, 45.0)
+        # Numeric Retry-After honored and capped
+        self.assertEqual(collector.compute_retry_delay_seconds(1, retry_after="12", cap=45.0), 12.0)
+        self.assertEqual(collector.compute_retry_delay_seconds(1, retry_after="999", cap=45.0), 45.0)
+
+    def test_http_get_bytes_retries_transient_errors_and_arcgis_200_envelope(self) -> None:
+        sleeps: list[float] = []
+        seq = [
+            urllib.error.HTTPError("https://example.invalid", 429, "Too Many Requests", {"Retry-After": "3"}, io.BytesIO(b"")),
+            urllib.error.HTTPError("https://example.invalid", 500, "Server Error", {}, io.BytesIO(b"")),
+            _FakeHTTPResponse(b'{"error":{"code":500,"message":"Error performing query operation"}}'),
+            _FakeHTTPResponse(b"ok-bytes"),
+        ]
+
+        with mock.patch("urllib.request.urlopen", side_effect=seq):
+            data, headers = collector.http_get_bytes(
+                "https://example.invalid/query",
+                retries=4,
+                sleep_fn=sleeps.append,
+                jitter_fn=lambda _a, _b: 1.0,
+            )
+        self.assertEqual(data, b"ok-bytes")
+        self.assertEqual(headers["wire_bytes"], str(len(b"ok-bytes")))
+        self.assertEqual(len(sleeps), 3)
+        self.assertEqual(sleeps[0], 3.0)
+
+        # Non-retryable 403 / 404 fail immediately without sleeping
+        for code in (403, 404):
+            no_sleep: list[float] = []
+            err = urllib.error.HTTPError("https://example.invalid", code, "Client Err", {}, io.BytesIO(b""))
+            with mock.patch("urllib.request.urlopen", side_effect=[err]):
+                with self.assertRaises(urllib.error.HTTPError):
+                    collector.http_get_bytes("https://example.invalid/query", retries=4, sleep_fn=no_sleep.append)
+            self.assertEqual(no_sleep, [])
+
+    def test_esri_pbf_decoder_roundtrip_and_failure_modes(self) -> None:
+        outer_shell = _make_cw_square_ring(4_000_000.0, 1_000_000.0, size=10_000.0)
+        lake_hole = _make_ccw_square_ring(4_002_000.0, 1_002_000.0, size=2_000.0)
+        island_shell = _make_cw_square_ring(4_002_500.0, 1_002_500.0, size=500.0)
+
+        pbf = _encode_esri_pbf_fc(
+            [{"objectId": 10, "pruid": "35", "rings": [outer_shell, lake_hole, island_shell]}],
+            wkid=3347,
+        )
+        decoded = collector.decode_esri_pbf_feature_collection(pbf)
+        self.assertEqual(decoded["crs"], "EPSG:3347")
+        self.assertFalse(decoded["exceededTransferLimit"])
+        self.assertEqual(len(decoded["features"]), 1)
+        feat = decoded["features"][0]
+        self.assertEqual(feat["properties"]["PRUID"], "35")
+        self.assertEqual(feat["properties"]["OBJECTID"], 10)
+        # Verify exact delta reset per ring (within 1 mm scale precision)
+        for orig_ring, dec_ring in zip([outer_shell, lake_hole, island_shell], feat["rings"]):
+            self.assertEqual(len(orig_ring), len(dec_ring))
+            for (ox, oy), (dx, dy) in zip(orig_ring, dec_ring):
+                self.assertAlmostEqual(ox, dx, places=2)
+                self.assertAlmostEqual(oy, dy, places=2)
+
+        # Verify hole + island inside lake builds valid area: 10000^2 - 2000^2 + 500^2 = 96,250,000 m^2
+        geom, vc = collector.build_shapely_from_esri_rings(feat["rings"])
+        self.assertEqual(vc, 15)
+        self.assertAlmostEqual(float(geom.area), 96_250_000.0, delta=100.0)
+
+        # Error envelope in PBF response fails loudly
+        with self.assertRaisesRegex(RuntimeError, "ArcGIS PBF endpoint returned error 500"):
+            collector.decode_esri_pbf_feature_collection(b'{"error":{"code":500,"message":"boom"}}')
+
+        # Missing FeatureResult fails loudly
+        with self.assertRaisesRegex(RuntimeError, "missing FeatureResult"):
+            collector.decode_esri_pbf_feature_collection(b"\x10\x01")
+
+        # Corrupt coord count fails loudly
+        bad_coords = _encode_esri_pbf_fc(
+            [{"objectId": 1, "pruid": "35", "rings": [outer_shell]}],
+            corrupt_coord_count=True,
+        )
+        with self.assertRaisesRegex(RuntimeError, "Corrupt Esri PBF geometry"):
+            collector.decode_esri_pbf_feature_collection(bad_coords)
+
+    def test_load_statcan_layer_national_pbf_success(self) -> None:
+        all_features = [
+            {"objectId": idx + 1, "pruid": pruid, "rings": [_make_cw_square_ring(4_000_000.0 + idx * 2000.0, 1_000_000.0)]}
+            for idx, pruid in enumerate(sorted(collector.PRUID_TO_CODE.keys()))
+        ]
+        nat_pbf = _encode_esri_pbf_fc(all_features, wkid=3347)
+
+        def fake_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*"):
+            if "/MapServer?f=json" in url:
+                return json.dumps(_make_mapserver_meta("2022-09-21", "3.1.0")).encode("utf-8"), {}
+            if "?f=json" in url:
+                return json.dumps(_make_service_meta(name="PR - lpr_000a21s_e", wkid=3347)).encode("utf-8"), {}
+            if "where=1%3D1" in url and "f=pbf" in url:
+                return nat_pbf, {"wire_bytes": str(len(nat_pbf) // 2)}
+            raise AssertionError(f"Unexpected fallback call: {url}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta, geoms = collector.load_statcan_layer("digital_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=fake_get)
+            self.assertEqual(meta["status"], "complete")
+            self.assertEqual(meta["sourceFormat"], "arcgis_pbf_national")
+            self.assertEqual(meta["fallbackEvents"], [])
+            self.assertEqual(meta["publicationDate"], "2022-09-21")
+            self.assertEqual(meta["documentVersion"], "3.1.0")
+            self.assertEqual(len(meta["sourcesUsed"]), 1)
+            self.assertEqual(meta["sourcesUsed"][0]["sha256"], collector._sha256_hex(nat_pbf))
+            self.assertEqual(len(geoms), 13)
+            collector.validate_statcan_layer_meta("digital_2021", meta)
+
+    def test_national_pbf_500_falls_back_to_per_region_pbf_and_records_provenance(self) -> None:
+        def fake_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*"):
+            if "/MapServer?f=json" in url:
+                return json.dumps(_make_mapserver_meta()).encode("utf-8"), {}
+            if "?f=json" in url:
+                return json.dumps(_make_service_meta(name="PR - lpr_000b21s_e", wkid=3347)).encode("utf-8"), {}
+            if "where=1%3D1" in url and "f=pbf" in url:
+                raise RuntimeError("ArcGIS error 500: Error performing query operation")
+            if "f=pbf" in url:
+                pruid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["where"][0].split("'")[1]
+                payload = _encode_esri_pbf_fc(
+                    [{"objectId": int(pruid), "pruid": pruid, "rings": [_make_cw_square_ring(4_000_000.0 + int(pruid) * 2000.0, 1_000_000.0)]}],
+                    wkid=3347,
+                )
+                return payload, {"wire_bytes": str(len(payload))}
+            raise AssertionError(f"Should not fall back to GeoJSON: {url}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta, geoms = collector.load_statcan_layer("cartographic_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=fake_get)
+            self.assertEqual(meta["status"], "complete")
+            self.assertEqual(meta["sourceFormat"], "arcgis_pbf_per_region")
+            self.assertEqual(len(meta["fallbackEvents"]), 1)
+            self.assertEqual(meta["fallbackEvents"][0]["stage"], "national_pbf_to_per_region_pbf")
+            self.assertEqual(len(meta["sourcesUsed"]), 13)
+            self.assertEqual(len(geoms), 13)
+            collector.validate_statcan_layer_meta("cartographic_2021", meta)
+
+    def test_per_region_pbf_failure_falls_back_to_geojson_for_single_province(self) -> None:
+        def fake_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*"):
+            if "/MapServer?f=json" in url:
+                return json.dumps(_make_mapserver_meta()).encode("utf-8"), {}
+            if "?f=json" in url:
+                return json.dumps(_make_service_meta(name="PR - lpr_000b21s_e", wkid=3347)).encode("utf-8"), {}
+            if "where=1%3D1" in url:
+                raise RuntimeError("ArcGIS error 500: memory limit")
+            pruid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["where"][0].split("'")[1]
+            if "f=pbf" in url:
+                if pruid == "35":
+                    raise RuntimeError("HTTP 503 transient failure")
+                payload = _encode_esri_pbf_fc(
+                    [{"objectId": int(pruid), "pruid": pruid, "rings": [_make_cw_square_ring(4_000_000.0 + int(pruid) * 2000.0, 1_000_000.0)]}],
+                    wkid=3347,
+                )
+                return payload, {"wire_bytes": str(len(payload))}
+            return json.dumps({"type": "FeatureCollection", "features": [_make_square_feature(pruid, 1, object_id=35)]}).encode("utf-8"), {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta, geoms = collector.load_statcan_layer("cartographic_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=fake_get)
+            self.assertEqual(meta["status"], "complete")
+            self.assertEqual(meta["sourceFormat"], "mixed_arcgis_pbf_and_geojson")
+            self.assertEqual(len(meta["fallbackEvents"]), 2)
+            self.assertEqual(meta["regionStats"]["ON"]["sourceFormat"], "arcgis_geojson_per_region")
+            self.assertEqual(meta["regionStats"]["ON"]["sourceCrs"], "EPSG:4326")
+            self.assertEqual(meta["regionStats"]["QC"]["sourceFormat"], "arcgis_pbf_per_region")
+            self.assertEqual(len(geoms), 13)
+            collector.validate_statcan_layer_meta("cartographic_2021", meta)
+
+    def test_invalid_crs_or_pruid_mismatch_in_pbf_fails_closed_without_fallback(self) -> None:
+        all_features = [
+            {"objectId": idx + 1, "pruid": pruid, "rings": [_make_cw_square_ring(4_000_000.0 + idx * 2000.0, 1_000_000.0)]}
+            for idx, pruid in enumerate(sorted(collector.PRUID_TO_CODE.keys()))
+        ]
+        bad_crs_pbf = _encode_esri_pbf_fc(all_features, wkid=4326)
+
+        def bad_nat_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*"):
+            if "/MapServer?f=json" in url:
+                return json.dumps(_make_mapserver_meta()).encode("utf-8"), {}
+            if "?f=json" in url:
+                return json.dumps(_make_service_meta(name="PR - lpr_000a21s_e", wkid=3347)).encode("utf-8"), {}
+            if "where=1%3D1" in url:
+                return bad_crs_pbf, {"wire_bytes": str(len(bad_crs_pbf))}
+            raise AssertionError("Must NOT fall back after national PBF CRS integrity failure")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta, geoms = collector.load_statcan_layer("digital_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=bad_nat_get)
+            self.assertEqual(meta["status"], "error")
+            self.assertEqual(geoms, {})
+            self.assertEqual(meta["fallbackEvents"], [])
+            with self.assertRaisesRegex(RuntimeError, "EPSG:4326"):
+                collector.validate_statcan_layer_meta("digital_2021", meta)
+
+        # Per-region PRUID mismatch must NOT fall back to GeoJSON
+        def bad_reg_get(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*"):
+            if "/MapServer?f=json" in url:
+                return json.dumps(_make_mapserver_meta()).encode("utf-8"), {}
+            if "?f=json" in url:
+                return json.dumps(_make_service_meta(name="PR - lpr_000b21s_e", wkid=3347)).encode("utf-8"), {}
+            if "where=1%3D1" in url:
+                raise RuntimeError("ArcGIS error 500: too large")
+            if "f=geojson" in url:
+                raise AssertionError("Must NOT fall back to GeoJSON after PRUID mismatch")
+            pruid = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["where"][0].split("'")[1]
+            wrong_pruid = "24" if pruid == "35" else pruid
+            payload = _encode_esri_pbf_fc(
+                [{"objectId": int(pruid), "pruid": wrong_pruid, "rings": [_make_cw_square_ring(4_000_000.0, 1_000_000.0)]}],
+                wkid=3347,
+            )
+            return payload, {"wire_bytes": str(len(payload))}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta, _geoms = collector.load_statcan_layer("cartographic_2021", Path(tmp), 0.0, self.to_3347, http_get_fn=bad_reg_get)
+            self.assertEqual(meta["status"], "partial")
+            self.assertEqual(meta["regionsMissing"], ["ON"])
+            self.assertTrue(any("PRUID mismatch" in e for e in meta["errors"]))
+
+    def test_tampered_cached_pbf_checksum_fails_closed(self) -> None:
+        all_features = [
+            {"objectId": idx + 1, "pruid": pruid, "rings": [_make_cw_square_ring(4_000_000.0 + idx * 2000.0, 1_000_000.0)]}
+            for idx, pruid in enumerate(sorted(collector.PRUID_TO_CODE.keys()))
+        ]
+        pbf = _encode_esri_pbf_fc(all_features, wkid=3347)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_file = Path(tmp) / "national_all_13_3347.pbf"
+            cache_file.write_bytes(pbf)
+            cache_file.with_suffix(".meta.json").write_text(
+                json.dumps({"url": "https://geo.statcan.gc.ca/x", "sha256": "0" * 64, "crs": "EPSG:3347", "fetchedAt": "2026-12-24T00:00:00Z"}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+                collector.fetch_statcan_national_pbf(
+                    base_url="https://geo.statcan.gc.ca/x",
+                    max_allowable_offset=0.0,
+                    oid_field="OBJECTID",
+                    cache_file=cache_file,
+                )
+
+    def test_validate_statcan_provenance_checksums_and_cross_layer_separation(self) -> None:
+        valid_sha_a = "a" * 64
+        valid_sha_b = "b" * 64
+        all_13 = sorted(collector.PRUID_TO_CODE.values())
+
+        carto = {
+            **_make_complete_layer_meta("cartographic_2021"),
+            "url": "https://geo.statcan.gc.ca/carto/MapServer/0",
+            "combinedSha256": valid_sha_a,
+            "sourcesUsed": [
+                {
+                    "url": "https://geo.statcan.gc.ca/carto/MapServer/0/query",
+                    "format": "arcgis_pbf_national",
+                    "crs": "EPSG:3347",
+                    "sha256": valid_sha_a,
+                    "regionCodes": all_13,
+                }
+            ],
+        }
+        digital = {
+            **_make_complete_layer_meta("digital_2021"),
+            "url": "https://geo.statcan.gc.ca/digital/MapServer/0",
+            "combinedSha256": valid_sha_b,
+            "sourcesUsed": [
+                {
+                    "url": "https://geo.statcan.gc.ca/digital/MapServer/0/query",
+                    "format": "arcgis_pbf_national",
+                    "crs": "EPSG:3347",
+                    "sha256": valid_sha_b,
+                    "regionCodes": all_13,
+                }
+            ],
+        }
+        collector.assert_complete_statcan_layers(carto, digital)
+
+        # Invalid combinedSha256
+        bad = {**carto, "combinedSha256": "not-a-sha"}
+        with self.assertRaisesRegex(RuntimeError, "combinedSha256"):
+            collector.validate_statcan_layer_meta("cartographic_2021", bad)
+
+        # Non-HTTPS URL in sourcesUsed
+        bad_url = {**carto, "sourcesUsed": [{**carto["sourcesUsed"][0], "url": "http://insecure.example/x"}]}
+        with self.assertRaisesRegex(RuntimeError, "non-HTTPS"):
+            collector.validate_statcan_layer_meta("cartographic_2021", bad_url)
+
+        # Incomplete region coverage in sourcesUsed
+        bad_cov = {**carto, "sourcesUsed": [{**carto["sourcesUsed"][0], "regionCodes": [c for c in all_13 if c != "NU"]}]}
+        with self.assertRaisesRegex(RuntimeError, "NU"):
+            collector.validate_statcan_layer_meta("cartographic_2021", bad_cov)
+
+        # Cross-layer URL / combinedSha256 collision
+        with self.assertRaisesRegex(RuntimeError, "must be distinct.*url"):
+            collector.assert_complete_statcan_layers(carto, {**digital, "url": carto["url"]})
+        with self.assertRaisesRegex(RuntimeError, "must be distinct.*combinedSha256"):
+            collector.assert_complete_statcan_layers(carto, {**digital, "combinedSha256": carto["combinedSha256"]})
 
 
 if __name__ == "__main__":

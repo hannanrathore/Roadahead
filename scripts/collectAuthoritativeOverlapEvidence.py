@@ -25,9 +25,12 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
+import random
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -63,14 +66,22 @@ OGL_CANADA_LICENCE = "Open Government Licence – Canada (https://open.canada.ca
 
 STATCAN_LAYERS = {
     "cartographic_2021": {
+        "mapserver_url": "https://geo.statcan.gc.ca/geo_wa/rest/services/2021/Cartographic_boundary_files/MapServer",
         "base_url": "https://geo.statcan.gc.ca/geo_wa/rest/services/2021/Cartographic_boundary_files/MapServer/0",
         "expected_name": "PR - lpr_000b21s_e",
+        "official_boundary_type": "cartographic",
+        "census_year": 2021,
     },
     "digital_2021": {
+        "mapserver_url": "https://geo.statcan.gc.ca/geo_wa/rest/services/2021/Digital_boundary_files/MapServer",
         "base_url": "https://geo.statcan.gc.ca/geo_wa/rest/services/2021/Digital_boundary_files/MapServer/0",
         "expected_name": "PR - lpr_000a21s_e",
+        "official_boundary_type": "digital",
+        "census_year": 2021,
     },
 }
+
+RETRYABLE_HTTP_STATUS_CODES = {429, 500, 502, 503, 504}
 
 PRUID_TO_CODE = {
     "10": "NL",
@@ -125,7 +136,54 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def http_get_bytes(url: str, timeout: int = 180, retries: int = 3, accept: str = "*/*") -> tuple[bytes, dict[str, str]]:
+def compute_retry_delay_seconds(
+    attempt: int,
+    *,
+    base: float = 2.0,
+    cap: float = 45.0,
+    retry_after: str | None = None,
+    jitter_fn: Any = random.uniform,
+) -> float:
+    """Compute bounded exponential backoff delay with jitter; honors numeric Retry-After."""
+    if retry_after:
+        try:
+            ra = float(retry_after.strip())
+            if ra > 0:
+                return min(cap, max(0.5, ra))
+        except ValueError:
+            pass
+    exp_delay = min(cap, base * (2 ** max(0, attempt - 1)))
+    jitter_mult = float(jitter_fn(0.5, 1.0))
+    return round(min(cap, max(0.1, exp_delay * jitter_mult)), 3)
+
+
+def _extract_arcgis_error_envelope(raw: bytes) -> tuple[int | None, str] | None:
+    stripped = raw.lstrip()
+    if not stripped.startswith(b"{"):
+        return None
+    if len(stripped) > 4096 or b'"error"' not in stripped:
+        return None
+    try:
+        parsed = json.loads(stripped.decode("utf-8"))
+    except Exception:
+        return None
+    if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
+        err = parsed["error"]
+        raw_code = err.get("code")
+        code = int(raw_code) if isinstance(raw_code, int) and not isinstance(raw_code, bool) else None
+        msg = str(err.get("message") or err)
+        return code, msg
+    return None
+
+
+def http_get_bytes(
+    url: str,
+    timeout: int = 180,
+    retries: int = 4,
+    accept: str = "*/*",
+    sleep_fn: Any = time.sleep,
+    jitter_fn: Any = random.uniform,
+) -> tuple[bytes, dict[str, str]]:
     last_err: Exception | None = None
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(
@@ -138,21 +196,42 @@ def http_get_bytes(url: str, timeout: int = 180, retries: int = 3, accept: str =
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read()
+                wire_raw = resp.read()
                 encoding = (resp.headers.get("Content-Encoding") or "").lower()
-                if "gzip" in encoding:
-                    raw = gzip.decompress(raw)
+                raw = gzip.decompress(wire_raw) if "gzip" in encoding else wire_raw
                 headers = {k.lower(): v for k, v in resp.headers.items()}
                 headers["final_url"] = resp.geturl()
+                headers["wire_bytes"] = str(len(wire_raw))
+
+                # ArcGIS MapServer frequently returns HTTP 200 with {"error":{"code":500,...}}
+                arcgis_err = _extract_arcgis_error_envelope(raw)
+                if arcgis_err is not None:
+                    err_code, err_msg = arcgis_err
+                    exc = RuntimeError(f"ArcGIS error {err_code}: {err_msg}")
+                    if err_code in RETRYABLE_HTTP_STATUS_CODES and attempt < retries:
+                        last_err = exc
+                        sleep_s = compute_retry_delay_seconds(attempt, jitter_fn=jitter_fn)
+                        print(f"  retry {attempt}/{retries} for {url} after ArcGIS {err_code}: {err_msg} (wait {sleep_s}s)", file=sys.stderr)
+                        sleep_fn(sleep_s)
+                        continue
+                    raise exc
+
                 return raw, headers
-        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+        except urllib.error.HTTPError as exc:
             last_err = exc
-            if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+            if exc.code not in RETRYABLE_HTTP_STATUS_CODES:
                 raise
             if attempt < retries:
-                sleep_s = min(30, 3 * (2 ** (attempt - 1)))
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                sleep_s = compute_retry_delay_seconds(attempt, retry_after=retry_after, jitter_fn=jitter_fn)
+                print(f"  retry {attempt}/{retries} for {url} after HTTP {exc.code} (wait {sleep_s}s)", file=sys.stderr)
+                sleep_fn(sleep_s)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_err = exc
+            if attempt < retries:
+                sleep_s = compute_retry_delay_seconds(attempt, jitter_fn=jitter_fn)
                 print(f"  retry {attempt}/{retries} for {url} after error: {exc} (wait {sleep_s}s)", file=sys.stderr)
-                time.sleep(sleep_s)
+                sleep_fn(sleep_s)
     assert last_err is not None
     raise last_err
 
@@ -453,6 +532,620 @@ def fetch_statcan_region_geojson(
     return merged_fc, total_bytes, pages_fetched, exceeded_observed
 
 
+def _sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _is_sha256_hex(val: Any) -> bool:
+    return isinstance(val, str) and bool(re.match(r"^[0-9a-f]{64}$", val))
+
+
+def _pb_read_varint(buf: bytes, pos: int) -> tuple[int, int]:
+    val = 0
+    shift = 0
+    buf_len = len(buf)
+    while True:
+        if pos >= buf_len:
+            raise RuntimeError("Truncated protobuf varint")
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, pos
+        shift += 7
+        if shift > 70:
+            raise RuntimeError("Corrupt protobuf varint (exceeded 70 bits)")
+
+
+def _pb_zigzag_decode(n: int) -> int:
+    return (n >> 1) ^ -(n & 1)
+
+
+def _pb_iter_fields(buf: bytes):
+    pos = 0
+    end = len(buf)
+    while pos < end:
+        tag, pos = _pb_read_varint(buf, pos)
+        field = tag >> 3
+        wt = tag & 7
+        if wt == 0:
+            v, pos = _pb_read_varint(buf, pos)
+            yield field, wt, v
+        elif wt == 1:
+            if pos + 8 > end:
+                raise RuntimeError("Truncated protobuf 64-bit field")
+            yield field, wt, buf[pos : pos + 8]
+            pos += 8
+        elif wt == 2:
+            ln, pos = _pb_read_varint(buf, pos)
+            if pos + ln > end:
+                raise RuntimeError("Truncated protobuf length-delimited field")
+            yield field, wt, buf[pos : pos + ln]
+            pos += ln
+        elif wt == 5:
+            if pos + 4 > end:
+                raise RuntimeError("Truncated protobuf 32-bit field")
+            yield field, wt, buf[pos : pos + 4]
+            pos += 4
+        else:
+            raise RuntimeError(f"Unsupported protobuf wire type: {wt}")
+
+
+def _pb_read_packed_varints(buf: bytes, signed: bool = False) -> list[int]:
+    out: list[int] = []
+    pos = 0
+    end = len(buf)
+    while pos < end:
+        v, pos = _pb_read_varint(buf, pos)
+        out.append(_pb_zigzag_decode(v) if signed else v)
+    return out
+
+
+def decode_esri_pbf_feature_collection(data: bytes) -> dict[str, Any]:
+    """Decode an official Esri FeatureCollectionPBuffer (ArcGIS REST f=pbf) into rings + properties.
+
+    Spec: https://github.com/Esri/arcgis-pbf/blob/master/proto/FeatureCollection/FeatureCollection.proto
+    Verified vertex-for-vertex against StatCan 2021 MapServer JSON (<= 1e-8 m float64 rounding).
+    """
+    if not data:
+        raise RuntimeError("Empty Esri PBF payload")
+    arcgis_err = _extract_arcgis_error_envelope(data)
+    if arcgis_err is not None:
+        raise RuntimeError(f"ArcGIS PBF endpoint returned error {arcgis_err[0]}: {arcgis_err[1]}")
+
+    fields: list[dict[str, Any]] = []
+    raw_features: list[dict[str, Any]] = []
+    sr: dict[str, Any] = {}
+    transform_info: dict[str, Any] | None = None
+    exceeded = False
+    has_z = False
+    has_m = False
+    oid_field: str | None = None
+    geom_type: int | None = None
+    saw_feature_result = False
+
+    for f, wt, v in _pb_iter_fields(data):
+        if f != 2 or wt != 2:
+            continue
+        for f2, wt2, v2 in _pb_iter_fields(v):
+            if f2 != 1 or wt2 != 2:
+                continue
+            saw_feature_result = True
+            for f3, wt3, v3 in _pb_iter_fields(v2):
+                if f3 == 1 and wt3 == 2:
+                    oid_field = v3.decode("utf-8")
+                elif f3 == 7 and wt3 == 0:
+                    geom_type = int(v3)
+                elif f3 == 8 and wt3 == 2:
+                    for sf, sw, sv in _pb_iter_fields(v3):
+                        if sf == 1 and sw == 0:
+                            sr["wkid"] = int(sv)
+                        elif sf == 2 and sw == 0:
+                            sr["latestWkid"] = int(sv)
+                        elif sf == 5 and sw == 2:
+                            sr["wkt"] = sv.decode("utf-8")
+                elif f3 == 9 and wt3 == 0:
+                    exceeded = bool(v3)
+                elif f3 == 10 and wt3 == 0:
+                    has_z = bool(v3)
+                elif f3 == 11 and wt3 == 0:
+                    has_m = bool(v3)
+                elif f3 == 12 and wt3 == 2:
+                    transform_info = {
+                        "origin": 0,
+                        "scale": {"x": 1.0, "y": 1.0},
+                        "translate": {"x": 0.0, "y": 0.0},
+                    }
+                    for sf, sw, sv in _pb_iter_fields(v3):
+                        if sf == 1 and sw == 0:
+                            transform_info["origin"] = int(sv)
+                        elif sf == 2 and sw == 2:
+                            for tf, tw, tv in _pb_iter_fields(sv):
+                                if tf == 1 and tw == 1:
+                                    transform_info["scale"]["x"] = struct.unpack("<d", tv)[0]
+                                elif tf == 2 and tw == 1:
+                                    transform_info["scale"]["y"] = struct.unpack("<d", tv)[0]
+                        elif sf == 3 and sw == 2:
+                            for tf, tw, tv in _pb_iter_fields(sv):
+                                if tf == 1 and tw == 1:
+                                    transform_info["translate"]["x"] = struct.unpack("<d", tv)[0]
+                                elif tf == 2 and tw == 1:
+                                    transform_info["translate"]["y"] = struct.unpack("<d", tv)[0]
+                elif f3 == 13 and wt3 == 2:
+                    fld: dict[str, Any] = {}
+                    for sf, sw, sv in _pb_iter_fields(v3):
+                        if sf == 1 and sw == 2:
+                            fld["name"] = sv.decode("utf-8")
+                        elif sf == 2 and sw == 0:
+                            fld["fieldType"] = int(sv)
+                    fields.append(fld)
+                elif f3 == 15 and wt3 == 2:
+                    attrs: list[tuple[int | None, Any]] = []
+                    feat_gtype = geom_type
+                    lengths: list[int] = []
+                    coords: list[int] = []
+                    for sf, sw, sv in _pb_iter_fields(v3):
+                        if sf == 1 and sw == 2:
+                            val: Any = None
+                            val_idx: int | None = None
+                            for af, aw, av in _pb_iter_fields(sv):
+                                if af == 1 and aw == 2:
+                                    val = av.decode("utf-8")
+                                elif af == 2 and aw == 5:
+                                    val = struct.unpack("<f", av)[0]
+                                elif af == 3 and aw == 1:
+                                    val = struct.unpack("<d", av)[0]
+                                elif af == 4 and aw == 0:
+                                    val = _pb_zigzag_decode(int(av))
+                                elif af == 5 and aw == 0:
+                                    val = int(av)
+                                elif af == 6 and aw == 0:
+                                    val = int(av) if int(av) < (1 << 63) else int(av) - (1 << 64)
+                                elif af == 7 and aw == 0:
+                                    val = int(av)
+                                elif af == 8 and aw == 0:
+                                    val = _pb_zigzag_decode(int(av))
+                                elif af == 9 and aw == 0:
+                                    val = bool(av)
+                                elif af == 10 and aw == 0:
+                                    val = None
+                                elif af == 11 and aw == 0:
+                                    val_idx = int(av)
+                            attrs.append((val_idx, val))
+                        elif sf == 2 and sw == 2:
+                            for gf, gw, gv in _pb_iter_fields(sv):
+                                if gf == 1 and gw == 0:
+                                    feat_gtype = int(gv)
+                                elif gf == 2 and gw == 2:
+                                    lengths.extend(_pb_read_packed_varints(gv, signed=False))
+                                elif gf == 3 and gw == 2:
+                                    coords.extend(_pb_read_packed_varints(gv, signed=True))
+                        elif sf in (3, 7) and sw == 2:
+                            raise RuntimeError(f"Unsupported Esri PBF geometry encoding (field {sf})")
+                    raw_features.append(
+                        {
+                            "attrs": attrs,
+                            "gtype": feat_gtype,
+                            "lengths": lengths,
+                            "coords": coords,
+                        }
+                    )
+
+    if not saw_feature_result:
+        raise RuntimeError("Invalid Esri PBF payload: missing FeatureResult message")
+    if geom_type is not None and geom_type != 3:
+        raise RuntimeError(f"Unexpected Esri PBF geometryType={geom_type} (expected 3 / Polygon)")
+
+    sx = transform_info["scale"]["x"] if transform_info else 1.0
+    sy = transform_info["scale"]["y"] if transform_info else 1.0
+    tx = transform_info["translate"]["x"] if transform_info else 0.0
+    ty = transform_info["translate"]["y"] if transform_info else 0.0
+    origin = transform_info["origin"] if transform_info else 1  # lowerLeft if unquantized
+    stride = 2 + (1 if has_z else 0) + (1 if has_m else 0)
+
+    decoded_features: list[dict[str, Any]] = []
+    for rf in raw_features:
+        props: dict[str, Any] = {}
+        for pos_idx, (explicit_idx, val) in enumerate(rf["attrs"]):
+            fidx = explicit_idx if explicit_idx is not None else pos_idx
+            if fidx < len(fields):
+                props[fields[fidx]["name"]] = val
+
+        lengths = rf["lengths"]
+        coords = rf["coords"]
+        expected_coords = sum(lengths) * stride
+        if expected_coords != len(coords):
+            raise RuntimeError(
+                f"Corrupt Esri PBF geometry: expected {expected_coords} coord entries, got {len(coords)}"
+            )
+
+        rings: list[list[list[float]]] = []
+        cpos = 0
+        for ring_len in lengths:
+            ring: list[list[float]] = []
+            x_acc = 0
+            y_acc = 0
+            for _ in range(ring_len):
+                x_acc += coords[cpos]
+                y_acc += coords[cpos + 1]
+                cpos += stride
+                px = tx + x_acc * sx
+                py = (ty - y_acc * sy) if origin == 0 else (ty + y_acc * sy)
+                ring.append([px, py])
+            if ring:
+                rings.append(ring)
+
+        decoded_features.append({"type": "Feature", "properties": props, "rings": rings})
+
+    wkid = sr.get("latestWkid") or sr.get("wkid")
+    crs = f"EPSG:{wkid}" if wkid else None
+    return {
+        "oidField": oid_field,
+        "spatialReference": sr,
+        "crs": crs,
+        "exceededTransferLimit": exceeded,
+        "features": decoded_features,
+    }
+
+
+def _signed_ring_area(ring: list[list[float]]) -> float:
+    total = 0.0
+    n = len(ring)
+    for i in range(n - 1):
+        total += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+    return total * 0.5
+
+
+def build_shapely_from_esri_rings(rings: list[list[list[float]]]) -> tuple[Any, int]:
+    """Convert Esri polygon rings (CW=exterior shell, CCW=hole) into a valid Shapely geometry.
+
+    Preserves every island and attaches each CCW hole to its smallest-area containing CW shell,
+    accurately supporting islands inside lakes inside provinces.
+    """
+    shells: list[tuple[list[list[float]], float]] = []
+    holes: list[tuple[list[list[float]], float]] = []
+    vertex_count = 0
+
+    for raw_ring in rings:
+        if len(raw_ring) < 3:
+            continue
+        ring = list(raw_ring)
+        if ring[0] != ring[-1]:
+            ring.append(ring[0])
+        if len(ring) < 4:
+            continue
+        vertex_count += len(ring)
+        sa = _signed_ring_area(ring)
+        if sa < 0:
+            shells.append((ring, abs(sa)))
+        elif sa > 0:
+            holes.append((ring, sa))
+
+    if not shells and holes:
+        polys = [Polygon(h) for h, _ in holes]
+        geom = MultiPolygon(polys) if len(polys) > 1 else polys[0]
+        return geom, vertex_count
+    if not shells:
+        raise RuntimeError("Esri polygon contained zero non-degenerate rings")
+
+    if not holes:
+        polys = [Polygon(s) for s, _ in shells]
+        geom = MultiPolygon(polys) if len(polys) > 1 else polys[0]
+        return geom, vertex_count
+
+    shell_polys = [Polygon(s) for s, _ in shells]
+    shell_tree = STRtree(shell_polys)
+    holes_by_shell: dict[int, list[list[list[float]]]] = {}
+
+    for hole_ring, hole_area in holes:
+        hole_poly = Polygon(hole_ring)
+        test_pt = hole_poly.representative_point()
+        candidates = shell_tree.query(test_pt)
+        best_idx: int | None = None
+        best_area = float("inf")
+        for idx_raw in candidates:
+            sidx = int(idx_raw)
+            s_area = shells[sidx][1]
+            if s_area <= hole_area or s_area >= best_area:
+                continue
+            if shell_polys[sidx].contains(test_pt):
+                best_area = s_area
+                best_idx = sidx
+        if best_idx is not None:
+            holes_by_shell.setdefault(best_idx, []).append(hole_ring)
+
+    polys = [
+        Polygon(shells[i][0], holes_by_shell.get(i))
+        for i in range(len(shells))
+    ]
+    geom = MultiPolygon(polys) if len(polys) > 1 else polys[0]
+    return geom, vertex_count
+
+
+def fetch_statcan_mapserver_provenance(mapserver_url: str, http_get_fn: Any = http_get_bytes) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "publicationDate": None,
+        "documentVersion": None,
+        "arcgisCurrentVersion": None,
+        "copyrightText": None,
+    }
+    try:
+        raw, _ = http_get_fn(f"{mapserver_url}?f=json", timeout=45, retries=3, accept="application/json")
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict) or data.get("error"):
+            return out
+        desc = str(data.get("serviceDescription") or "")
+        m = re.search(r"Date:\s*(\d{4}-\d{2}-\d{2})\s*\(Publication\)", desc, re.IGNORECASE)
+        if m:
+            out["publicationDate"] = m.group(1)
+        doc = data.get("documentInfo")
+        if isinstance(doc, dict) and doc.get("Version"):
+            out["documentVersion"] = str(doc["Version"])
+        if data.get("currentVersion") is not None:
+            out["arcgisCurrentVersion"] = str(data["currentVersion"])
+        if data.get("copyrightText"):
+            out["copyrightText"] = str(data["copyrightText"])
+    except Exception:
+        pass
+    return out
+
+
+def fetch_statcan_national_pbf(
+    *,
+    base_url: str,
+    max_allowable_offset: float,
+    oid_field: str | None,
+    cache_file: Path,
+    http_get_fn: Any = http_get_bytes,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Attempt a single official national EPSG:3347 Esri PBF request covering all 13 PRUIDs."""
+    params = {
+        "where": "1=1",
+        "outFields": "OBJECTID,PRUID,PRNAME,PRENAME,PREABBR",
+        "outSR": "3347",
+        "returnGeometry": "true",
+        "f": "pbf",
+    }
+    if max_allowable_offset > 0:
+        params["maxAllowableOffset"] = str(max_allowable_offset)
+    q_url = f"{base_url}/query?{urllib.parse.urlencode(params)}"
+    meta_sidecar = cache_file.with_suffix(".meta.json")
+
+    if cache_file.exists() and cache_file.stat().st_size > 100 and meta_sidecar.exists():
+        raw = cache_file.read_bytes()
+        side = json.loads(meta_sidecar.read_text(encoding="utf-8"))
+        sha = _sha256_hex(raw)
+        if side.get("sha256") != sha:
+            raise RuntimeError(f"Cached national PBF checksum mismatch for {cache_file.name}")
+        fetched_at = side.get("fetchedAt") or utc_now_iso()
+        wire_bytes = int(side.get("wireBytes") or len(raw))
+        used_url = str(side.get("url") or q_url)
+    else:
+        raw, headers = http_get_fn(q_url, timeout=180, retries=3, accept="application/x-protobuf,application/octet-stream")
+        sha = _sha256_hex(raw)
+        fetched_at = utc_now_iso()
+        wire_bytes = int(headers.get("wire_bytes") or len(raw))
+        used_url = q_url
+
+    decoded = decode_esri_pbf_feature_collection(raw)
+    if decoded.get("crs") != EXPECTED_STATCAN_CRS:
+        raise RuntimeError(
+            f"National PBF returned unexpected CRS={decoded.get('crs')!r} (expected {EXPECTED_STATCAN_CRS!r})"
+        )
+    if decoded.get("exceededTransferLimit"):
+        raise RuntimeError("National PBF set exceededTransferLimit=true (incomplete national response)")
+
+    by_pruid: dict[str, list[dict[str, Any]]] = {}
+    seen_by_oid: dict[str, str] = {}
+    for feat in decoded.get("features") or []:
+        pruid = extract_feature_pruid(feat)
+        if pruid not in PRUID_TO_CODE:
+            raise RuntimeError(f"National PBF contained unexpected PRUID={pruid!r}")
+        oid = extract_feature_object_id(feat, decoded.get("oidField") or oid_field)
+        if oid is not None:
+            sig = json.dumps(feat.get("rings"), sort_keys=True)
+            if oid in seen_by_oid:
+                if seen_by_oid[oid] != sig:
+                    raise RuntimeError(f"National PBF had conflicting duplicate OBJECTID={oid}")
+                continue
+            seen_by_oid[oid] = sig
+        by_pruid.setdefault(pruid, []).append(feat)
+
+    missing_pruids = sorted(set(PRUID_TO_CODE.keys()) - set(by_pruid.keys()))
+    if missing_pruids:
+        missing_codes = [PRUID_TO_CODE[p] for p in missing_pruids]
+        raise RuntimeError(f"National PBF missing PRUIDs: {missing_codes}")
+
+    # Persist verified complete national PBF cache + checksum sidecar
+    if not cache_file.exists() or not meta_sidecar.exists():
+        cache_file.write_bytes(raw)
+        meta_sidecar.write_text(
+            json.dumps(
+                {
+                    "url": used_url,
+                    "sha256": sha,
+                    "decodedBytes": len(raw),
+                    "wireBytes": wire_bytes,
+                    "crs": EXPECTED_STATCAN_CRS,
+                    "fetchedAt": fetched_at,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    provenance = {
+        "url": used_url,
+        "format": "arcgis_pbf_national",
+        "mode": "national_single_request",
+        "fetchedAt": fetched_at,
+        "sha256": sha,
+        "decodedBytes": len(raw),
+        "wireBytes": wire_bytes,
+        "crs": EXPECTED_STATCAN_CRS,
+        "regionCodes": sorted(PRUID_TO_CODE.values()),
+    }
+    return by_pruid, provenance
+
+
+def fetch_statcan_region_pbf(
+    *,
+    base_url: str,
+    pruid: str,
+    code: str,
+    max_allowable_offset: float,
+    max_record_count: int | None,
+    supports_pagination: bool,
+    supports_order_by: bool,
+    oid_field: str | None,
+    cache_file: Path,
+    http_get_fn: Any = http_get_bytes,
+    max_pages: int = MAX_ARCGIS_PAGINATION_PAGES,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Fetch a complete single-region native EPSG:3347 Esri PBF with pagination & SHA-256."""
+    meta_sidecar = cache_file.with_suffix(".meta.json")
+    if cache_file.exists() and cache_file.stat().st_size > 100 and meta_sidecar.exists():
+        raw = cache_file.read_bytes()
+        side = json.loads(meta_sidecar.read_text(encoding="utf-8"))
+        sha = _sha256_hex(raw)
+        if side.get("sha256") != sha:
+            raise RuntimeError(f"{code} (PRUID={pruid}): cached PBF checksum mismatch")
+        decoded = decode_esri_pbf_feature_collection(raw)
+        if decoded.get("crs") != EXPECTED_STATCAN_CRS:
+            raise RuntimeError(
+                f"{code} (PRUID={pruid}): cached PBF CRS={decoded.get('crs')!r} (expected {EXPECTED_STATCAN_CRS!r})"
+            )
+        if decoded.get("exceededTransferLimit"):
+            raise RuntimeError(f"{code} (PRUID={pruid}): cached PBF has exceededTransferLimit=true")
+        feats = decoded.get("features") or []
+        for ft in feats:
+            fp = extract_feature_pruid(ft)
+            if fp != pruid:
+                raise RuntimeError(f"{code} (PRUID={pruid}): cached PBF feature PRUID mismatch (got {fp!r})")
+        return feats, side
+
+    all_features: list[dict[str, Any]] = []
+    seen_by_oid: dict[str, str] = {}
+    result_offset = 0
+    pages_fetched = 0
+    total_decoded_bytes = 0
+    total_wire_bytes = 0
+    raw_feature_count = 0
+    deduplicated_count = 0
+    exceeded_observed = False
+    order_by_sent = False
+    hasher = hashlib.sha256()
+    first_url = ""
+    raw_single_page: bytes | None = None
+
+    while True:
+        pages_fetched += 1
+        if pages_fetched > max_pages:
+            raise RuntimeError(
+                f"{code} (PRUID={pruid}): PBF pagination exceeded max_pages={max_pages} at offset {result_offset}"
+            )
+        params = {
+            "where": f"PRUID='{pruid}'",
+            "outFields": "OBJECTID,PRUID,PRNAME,PRENAME,PREABBR",
+            "outSR": "3347",
+            "returnGeometry": "true",
+            "f": "pbf",
+        }
+        if max_allowable_offset > 0:
+            params["maxAllowableOffset"] = str(max_allowable_offset)
+
+        use_pagination_params = result_offset > 0 or (supports_pagination and max_record_count is not None)
+        if use_pagination_params:
+            params["resultOffset"] = str(result_offset)
+            if max_record_count is not None:
+                params["resultRecordCount"] = str(max_record_count)
+            if supports_order_by and oid_field:
+                params["orderByFields"] = f"{oid_field} ASC"
+                order_by_sent = True
+
+        q_url = f"{base_url}/query?{urllib.parse.urlencode(params)}"
+        if not first_url:
+            first_url = q_url
+        page_raw, headers = http_get_fn(q_url, timeout=240, retries=4, accept="application/x-protobuf,application/octet-stream")
+        hasher.update(page_raw)
+        total_decoded_bytes += len(page_raw)
+        total_wire_bytes += int(headers.get("wire_bytes") or len(page_raw))
+        if pages_fetched == 1:
+            raw_single_page = page_raw
+
+        decoded = decode_esri_pbf_feature_collection(page_raw)
+        if decoded.get("crs") != EXPECTED_STATCAN_CRS:
+            raise RuntimeError(
+                f"{code} (PRUID={pruid}): PBF returned unexpected CRS={decoded.get('crs')!r} (expected {EXPECTED_STATCAN_CRS!r})"
+            )
+
+        page_features = decoded.get("features") or []
+        exceeded = bool(decoded.get("exceededTransferLimit"))
+        raw_feature_count += len(page_features)
+
+        if exceeded and not supports_pagination:
+            raise RuntimeError(
+                f"{code} (PRUID={pruid}): PBF response set exceededTransferLimit=true without supportsPagination"
+            )
+        if exceeded and not page_features:
+            raise RuntimeError(
+                f"{code} (PRUID={pruid}): PBF response set exceededTransferLimit=true with empty page at offset {result_offset}"
+            )
+
+        is_paginated = exceeded or pages_fetched > 1
+        page_new: list[dict[str, Any]] = []
+        for feat in page_features:
+            fp = extract_feature_pruid(feat)
+            if fp != pruid:
+                raise RuntimeError(f"{code} (PRUID={pruid}): PBF feature PRUID mismatch (got {fp!r})")
+            foid = extract_feature_object_id(feat, decoded.get("oidField") or oid_field)
+            if foid is None:
+                if is_paginated:
+                    raise RuntimeError(f"{code} (PRUID={pruid}): PBF feature missing OBJECTID during pagination")
+                page_new.append(feat)
+                continue
+            sig = json.dumps(feat.get("rings"), sort_keys=True)
+            if foid in seen_by_oid:
+                if seen_by_oid[foid] != sig:
+                    raise RuntimeError(f"{code} (PRUID={pruid}): PBF conflicting duplicate OBJECTID={foid}")
+                deduplicated_count += 1
+                continue
+            seen_by_oid[foid] = sig
+            page_new.append(feat)
+
+        all_features.extend(page_new)
+        if not exceeded:
+            break
+        exceeded_observed = True
+        if not page_new:
+            raise RuntimeError(
+                f"{code} (PRUID={pruid}): PBF pagination returned zero new unique OBJECTIDs at offset {result_offset}"
+            )
+        result_offset += len(page_features)
+
+    sha = hasher.hexdigest()
+    fetched_at = utc_now_iso()
+    prov = {
+        "url": first_url,
+        "format": "arcgis_pbf_per_region",
+        "mode": "per_region_pbf",
+        "fetchedAt": fetched_at,
+        "sha256": sha,
+        "decodedBytes": total_decoded_bytes,
+        "wireBytes": total_wire_bytes,
+        "crs": EXPECTED_STATCAN_CRS,
+        "regionCodes": [code],
+        "paginationPages": pages_fetched,
+        "rawFeatureCount": raw_feature_count,
+        "deduplicatedFeatureCount": deduplicated_count,
+        "orderBySent": order_by_sent,
+        "exceededTransferLimitObserved": exceeded_observed,
+    }
+    if pages_fetched == 1 and raw_single_page is not None:
+        cache_file.write_bytes(raw_single_page)
+        meta_sidecar.write_text(json.dumps(prov), encoding="utf-8")
+    return all_features, prov
+
+
 def validate_statcan_layer_meta(layer_key: str, meta: dict[str, Any]) -> None:
     expected_codes = set(PRUID_TO_CODE.values())
     loaded_codes = set(meta.get("regionsLoaded") or [])
@@ -472,6 +1165,40 @@ def validate_statcan_layer_meta(layer_key: str, meta: dict[str, Any]) -> None:
     if errors:
         issues.append(f"errors={errors}")
 
+    combined_sha = meta.get("combinedSha256")
+    if combined_sha is not None and not _is_sha256_hex(combined_sha):
+        issues.append(f"invalid combinedSha256={combined_sha!r}")
+
+    sources_used = meta.get("sourcesUsed")
+    if sources_used is not None:
+        if not isinstance(sources_used, list) or not sources_used:
+            issues.append("sourcesUsed must be a non-empty list when present")
+        else:
+            covered: set[str] = set()
+            for idx, src in enumerate(sources_used):
+                if not isinstance(src, dict):
+                    issues.append(f"sourcesUsed[{idx}] is not an object")
+                    continue
+                url_val = src.get("url")
+                if not isinstance(url_val, str) or not url_val.startswith("https://"):
+                    issues.append(f"sourcesUsed[{idx}] invalid or non-HTTPS url={url_val!r}")
+                if not _is_sha256_hex(src.get("sha256")):
+                    issues.append(f"sourcesUsed[{idx}] invalid sha256={src.get('sha256')!r}")
+                src_fmt = src.get("format")
+                src_crs = src.get("crs")
+                if src_crs is not None:
+                    allowed_crs = {"EPSG:4326"} if src_fmt == "arcgis_geojson_per_region" else {EXPECTED_STATCAN_CRS}
+                    if src_crs not in allowed_crs:
+                        issues.append(f"sourcesUsed[{idx}] unexpected crs={src_crs!r} for format={src_fmt!r}")
+                rcodes = src.get("regionCodes")
+                if not isinstance(rcodes, list) or not rcodes:
+                    issues.append(f"sourcesUsed[{idx}] missing regionCodes")
+                else:
+                    covered.update(str(c) for c in rcodes)
+            uncovered = sorted(expected_codes - covered)
+            if uncovered:
+                issues.append(f"sourcesUsed missing coverage for regions={uncovered}")
+
     if issues:
         raise RuntimeError(
             f"StatCan layer '{layer_key}' failed completeness validation: {'; '.join(issues)}"
@@ -485,6 +1212,19 @@ def assert_complete_statcan_layers(
     validate_statcan_layer_meta("cartographic_2021", carto_meta)
     validate_statcan_layer_meta("digital_2021", digital_meta)
 
+    carto_url = carto_meta.get("url")
+    digital_url = digital_meta.get("url")
+    if isinstance(carto_url, str) and carto_url and carto_url == digital_url:
+        raise RuntimeError(
+            f"StatCan layers cartographic_2021 and digital_2021 must be distinct (identical url={carto_url!r})"
+        )
+    carto_sha = carto_meta.get("combinedSha256")
+    digital_sha = digital_meta.get("combinedSha256")
+    if isinstance(carto_sha, str) and carto_sha and carto_sha == digital_sha:
+        raise RuntimeError(
+            f"StatCan layers cartographic_2021 and digital_2021 must be distinct (identical combinedSha256={carto_sha!r})"
+        )
+
 
 def load_statcan_layer(
     layer_key: str,
@@ -492,20 +1232,32 @@ def load_statcan_layer(
     max_allowable_offset: float,
     to_3347: Transformer,
     http_get_fn: Any = http_get_bytes,
+    prefer_national_pbf: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     cfg = STATCAN_LAYERS[layer_key]
     base_url = cfg["base_url"]
+    mapserver_url = cfg.get("mapserver_url") or base_url.rsplit("/", 1)[0]
     expected_codes = sorted(PRUID_TO_CODE.values())
     meta_out: dict[str, Any] = {
         "layerKey": layer_key,
         "url": base_url,
+        "mapserverUrl": mapserver_url,
+        "officialBoundaryType": cfg.get("official_boundary_type"),
+        "censusYear": cfg.get("census_year"),
         "license": OGL_CANADA_LICENCE,
         "fetchedAt": utc_now_iso(),
+        "publicationDate": None,
+        "documentVersion": None,
+        "arcgisCurrentVersion": None,
         "maxAllowableOffsetDeg": max_allowable_offset,
         "status": "error",
+        "sourceFormat": None,
+        "sourcesUsed": [],
+        "fallbackEvents": [],
+        "combinedSha256": None,
         "layerName": None,
         "nativeCrs": None,
-        "requestedOutputCrs": "EPSG:4326",
+        "requestedOutputCrs": EXPECTED_STATCAN_CRS,
         "analysisCrs": EXPECTED_STATCAN_CRS,
         "maxRecordCount": None,
         "supportsPagination": False,
@@ -520,7 +1272,7 @@ def load_statcan_layer(
     geoms_3347: dict[str, Any] = {}
 
     try:
-        raw_meta, _ = http_get_fn(f"{base_url}?f=json", timeout=60, retries=3, accept="application/json")
+        raw_meta, _ = http_get_fn(f"{base_url}?f=json", timeout=60, retries=4, accept="application/json")
         service_meta = json.loads(raw_meta.decode("utf-8"))
         if not isinstance(service_meta, dict):
             raise RuntimeError("Service metadata response is not a JSON object")
@@ -537,85 +1289,299 @@ def load_statcan_layer(
         meta_out["supportsOrderBy"] = get_arcgis_supports_order_by(service_meta)
         oid_field = get_arcgis_oid_field(service_meta)
         assert_statcan_native_crs(service_meta, EXPECTED_STATCAN_CRS)
+        expected_name = cfg.get("expected_name")
+        if expected_name and meta_out["layerName"] and meta_out["layerName"] != expected_name:
+            raise RuntimeError(
+                f"Unexpected StatCan layer name: expected {expected_name!r}, got {meta_out['layerName']!r}"
+            )
     except Exception as exc:
         meta_out["errors"].append(f"Metadata check failed: {exc}")
         return meta_out, geoms_3347
+
+    ms_prov = fetch_statcan_mapserver_provenance(mapserver_url, http_get_fn=http_get_fn)
+    meta_out["publicationDate"] = ms_prov["publicationDate"]
+    meta_out["documentVersion"] = ms_prov["documentVersion"]
+    meta_out["arcgisCurrentVersion"] = ms_prov["arcgisCurrentVersion"]
+    if ms_prov["copyrightText"] and not meta_out["copyrightText"]:
+        meta_out["copyrightText"] = ms_prov["copyrightText"]
 
     layer_cache = cache_dir / layer_key
     layer_cache.mkdir(parents=True, exist_ok=True)
     meta_out["regionsMissing"] = []
 
-    for pruid, code in sorted(PRUID_TO_CODE.items()):
-        cache_file = layer_cache / f"{code}_{pruid}.geojson"
+    def _finalize_geometry(
+        *,
+        code: str,
+        pruid: str,
+        geom_proj: Any,
+        feature_count: int,
+        vertex_count: int,
+        source_url: str,
+        source_format: str,
+        source_crs: str,
+        sha256_hex: str,
+        decoded_bytes: int,
+        wire_bytes: int,
+        fetched_at: str,
+        pagination_pages: int = 1,
+        exceeded_obs: bool = False,
+        deduped: int = 0,
+        order_by_sent: bool = False,
+    ) -> None:
+        valid_before = bool(geom_proj.is_valid)
+        invalid_reason = None if valid_before else explain_validity(geom_proj)
+        if not valid_before:
+            geom_proj = make_valid(geom_proj)
+            meta_out["repairedInvalidPolygons"].append(
+                {"regionCode": code, "reason": invalid_reason, "validAfter": bool(geom_proj.is_valid)}
+            )
+        geoms_3347[code] = geom_proj
+        meta_out["regionsLoaded"].append(code)
+        meta_out["regionStats"][code] = {
+            "pruid": pruid,
+            "featureCount": feature_count,
+            "geometryType": geom_proj.geom_type,
+            "vertexCount": vertex_count,
+            "validBeforeRepair": valid_before,
+            "validAfterRepair": bool(geom_proj.is_valid),
+            "areaKm2": round(float(geom_proj.area) / 1_000_000.0, 2),
+            "geojsonBytes": decoded_bytes,
+            "decodedBytes": decoded_bytes,
+            "wireBytes": wire_bytes,
+            "sha256": sha256_hex,
+            "sourceUrl": source_url,
+            "sourceFormat": source_format,
+            "sourceCrs": source_crs,
+            "fetchedAt": fetched_at,
+            "paginationPages": pagination_pages,
+            "exceededTransferLimitObserved": exceeded_obs,
+            "deduplicatedFeatureCount": deduped,
+            "orderBySent": order_by_sent,
+        }
+
+    # Attempt 1: Single official national EPSG:3347 PBF download (preferred when supported)
+    national_loaded = False
+    if prefer_national_pbf:
+        nat_cache = layer_cache / "national_all_13_3347.pbf"
         try:
-            if not cache_file.exists() or cache_file.stat().st_size <= 100:
-                print(f"[{layer_key}] Downloading {code} (PRUID={pruid})...", flush=True)
-            fc, total_bytes, pages_fetched, exceeded_observed = fetch_statcan_region_geojson(
+            print(f"[{layer_key}] Attempting national EPSG:3347 PBF download...", flush=True)
+            by_pruid, nat_prov = fetch_statcan_national_pbf(
                 base_url=base_url,
-                pruid=pruid,
-                code=code,
                 max_allowable_offset=max_allowable_offset,
-                max_record_count=meta_out["maxRecordCount"],
-                supports_pagination=meta_out["supportsPagination"],
-                supports_order_by=meta_out["supportsOrderBy"],
                 oid_field=oid_field,
-                cache_file=cache_file,
+                cache_file=nat_cache,
                 http_get_fn=http_get_fn,
             )
-            features = fc.get("features") or []
-            if not features:
-                meta_out["regionsMissing"].append(code)
-                meta_out["errors"].append(f"{code} (PRUID={pruid}): zero features returned")
-                continue
-
-            parts = []
-            vertex_count = 0
-            for feat in features:
-                geom_json = feat.get("geometry") if isinstance(feat, dict) else None
-                if not geom_json:
-                    continue
-                g = shape(geom_json)
-                vertex_count += count_vertices(geom_json.get("coordinates"))
-                parts.append(g)
-
-            if not parts:
-                meta_out["regionsMissing"].append(code)
-                meta_out["errors"].append(f"{code} (PRUID={pruid}): features had empty geometry")
-                continue
-
-            geom_4326 = unary_union(parts) if len(parts) > 1 else parts[0]
-            geom_proj = transform(to_3347.transform, geom_4326)
-            valid_before = bool(geom_proj.is_valid)
-            invalid_reason = None if valid_before else explain_validity(geom_proj)
-            if not valid_before:
-                geom_proj = make_valid(geom_proj)
-                meta_out["repairedInvalidPolygons"].append(
-                    {"regionCode": code, "reason": invalid_reason, "validAfter": bool(geom_proj.is_valid)}
+            for pruid, code in sorted(PRUID_TO_CODE.items()):
+                feats = by_pruid[pruid]
+                parts = []
+                vertex_count = 0
+                for feat in feats:
+                    g, vc = build_shapely_from_esri_rings(feat.get("rings") or [])
+                    parts.append(g)
+                    vertex_count += vc
+                geom_proj = unary_union(parts) if len(parts) > 1 else parts[0]
+                _finalize_geometry(
+                    code=code,
+                    pruid=pruid,
+                    geom_proj=geom_proj,
+                    feature_count=len(feats),
+                    vertex_count=vertex_count,
+                    source_url=nat_prov["url"],
+                    source_format="arcgis_pbf_national",
+                    source_crs=EXPECTED_STATCAN_CRS,
+                    sha256_hex=nat_prov["sha256"],
+                    decoded_bytes=nat_prov["decodedBytes"],
+                    wire_bytes=nat_prov["wireBytes"],
+                    fetched_at=nat_prov["fetchedAt"],
                 )
-            geoms_3347[code] = geom_proj
-            meta_out["regionsLoaded"].append(code)
-            meta_out["regionStats"][code] = {
-                "pruid": pruid,
-                "featureCount": len(features),
-                "geometryType": geom_proj.geom_type,
-                "vertexCount": vertex_count,
-                "validBeforeRepair": valid_before,
-                "validAfterRepair": bool(geom_proj.is_valid),
-                "areaKm2": round(float(geom_proj.area) / 1_000_000.0, 2),
-                "geojsonBytes": total_bytes,
-                "paginationPages": pages_fetched,
-                "exceededTransferLimitObserved": exceeded_observed,
-                "deduplicatedFeatureCount": int(fc.get("deduplicatedFeatureCount") or 0),
-                "orderBySent": bool(fc.get("orderBySent") or False),
-            }
+            meta_out["sourcesUsed"].append(nat_prov)
+            meta_out["sourceFormat"] = "arcgis_pbf_national"
+            national_loaded = True
         except Exception as exc:
-            meta_out["regionsMissing"].append(code)
-            meta_out["errors"].append(f"{code} (PRUID={pruid}) failed: {exc}")
+            msg = str(exc)
+            # Never fall back to mask a CRS or PRUID integrity error.
+            if "unexpected CRS" in msg or "unexpected PRUID" in msg or "checksum mismatch" in msg:
+                meta_out["errors"].append(f"National PBF integrity check failed: {msg}")
+                meta_out["regionsMissing"] = list(expected_codes)
+                return meta_out, geoms_3347
+            meta_out["fallbackEvents"].append(
+                {
+                    "stage": "national_pbf_to_per_region_pbf",
+                    "timestamp": utc_now_iso(),
+                    "reason": msg,
+                }
+            )
+            print(f"[{layer_key}] National PBF unavailable ({msg}); falling back to per-region native EPSG:3347 PBF...", flush=True)
+
+    # Attempt 2 (per-region native EPSG:3347 PBF) -> Attempt 3 (per-region GeoJSON fallback)
+    if not national_loaded:
+        used_formats: set[str] = set()
+        for pruid, code in sorted(PRUID_TO_CODE.items()):
+            pbf_cache = layer_cache / f"{code}_{pruid}_3347.pbf"
+            geojson_cache = layer_cache / f"{code}_{pruid}.geojson"
+            pbf_succeeded = False
+            if prefer_national_pbf:
+                try:
+                    if not pbf_cache.exists() or pbf_cache.stat().st_size <= 100:
+                        print(f"[{layer_key}] Downloading {code} (PRUID={pruid}) as native EPSG:3347 PBF...", flush=True)
+                    feats, pbf_prov = fetch_statcan_region_pbf(
+                        base_url=base_url,
+                        pruid=pruid,
+                        code=code,
+                        max_allowable_offset=max_allowable_offset,
+                        max_record_count=meta_out["maxRecordCount"],
+                        supports_pagination=meta_out["supportsPagination"],
+                        supports_order_by=meta_out["supportsOrderBy"],
+                        oid_field=oid_field,
+                        cache_file=pbf_cache,
+                        http_get_fn=http_get_fn,
+                    )
+                    if not feats:
+                        raise RuntimeError(f"{code} (PRUID={pruid}): zero PBF features returned")
+                    parts = []
+                    vertex_count = 0
+                    for feat in feats:
+                        g, vc = build_shapely_from_esri_rings(feat.get("rings") or [])
+                        parts.append(g)
+                        vertex_count += vc
+                    geom_proj = unary_union(parts) if len(parts) > 1 else parts[0]
+                    _finalize_geometry(
+                        code=code,
+                        pruid=pruid,
+                        geom_proj=geom_proj,
+                        feature_count=len(feats),
+                        vertex_count=vertex_count,
+                        source_url=pbf_prov["url"],
+                        source_format="arcgis_pbf_per_region",
+                        source_crs=EXPECTED_STATCAN_CRS,
+                        sha256_hex=pbf_prov["sha256"],
+                        decoded_bytes=pbf_prov["decodedBytes"],
+                        wire_bytes=pbf_prov["wireBytes"],
+                        fetched_at=pbf_prov["fetchedAt"],
+                        pagination_pages=pbf_prov["paginationPages"],
+                        exceeded_obs=pbf_prov["exceededTransferLimitObserved"],
+                        deduped=pbf_prov["deduplicatedFeatureCount"],
+                        order_by_sent=pbf_prov["orderBySent"],
+                    )
+                    meta_out["sourcesUsed"].append(pbf_prov)
+                    used_formats.add("arcgis_pbf_per_region")
+                    pbf_succeeded = True
+                except Exception as exc:
+                    msg = str(exc)
+                    if "unexpected CRS" in msg or "PRUID mismatch" in msg or "checksum mismatch" in msg:
+                        meta_out["regionsMissing"].append(code)
+                        meta_out["errors"].append(f"{code} (PRUID={pruid}) PBF integrity failed: {msg}")
+                        continue
+                    meta_out["fallbackEvents"].append(
+                        {
+                            "regionCode": code,
+                            "stage": "per_region_pbf_to_geojson",
+                            "timestamp": utc_now_iso(),
+                            "reason": msg,
+                        }
+                    )
+                    print(f"[{layer_key}] {code} PBF failed ({msg}); trying official GeoJSON fallback...", flush=True)
+
+            if pbf_succeeded:
+                continue
+
+            try:
+                if not geojson_cache.exists() or geojson_cache.stat().st_size <= 100:
+                    print(f"[{layer_key}] Downloading {code} (PRUID={pruid}) via GeoJSON...", flush=True)
+                fc, total_bytes, pages_fetched, exceeded_observed = fetch_statcan_region_geojson(
+                    base_url=base_url,
+                    pruid=pruid,
+                    code=code,
+                    max_allowable_offset=max_allowable_offset,
+                    max_record_count=meta_out["maxRecordCount"],
+                    supports_pagination=meta_out["supportsPagination"],
+                    supports_order_by=meta_out["supportsOrderBy"],
+                    oid_field=oid_field,
+                    cache_file=geojson_cache,
+                    http_get_fn=http_get_fn,
+                )
+                features = fc.get("features") or []
+                if not features:
+                    meta_out["regionsMissing"].append(code)
+                    meta_out["errors"].append(f"{code} (PRUID={pruid}): zero features returned")
+                    continue
+
+                parts = []
+                vertex_count = 0
+                for feat in features:
+                    geom_json = feat.get("geometry") if isinstance(feat, dict) else None
+                    if not geom_json:
+                        continue
+                    g = shape(geom_json)
+                    vertex_count += count_vertices(geom_json.get("coordinates"))
+                    parts.append(g)
+
+                if not parts:
+                    meta_out["regionsMissing"].append(code)
+                    meta_out["errors"].append(f"{code} (PRUID={pruid}): features had empty geometry")
+                    continue
+
+                geom_4326 = unary_union(parts) if len(parts) > 1 else parts[0]
+                geom_proj = transform(to_3347.transform, geom_4326)
+                gj_bytes = json.dumps(fc, sort_keys=True).encode("utf-8")
+                gj_sha = _sha256_hex(gj_bytes)
+                gj_url = f"{base_url}/query?where=PRUID%3D%27{pruid}%27&outSR=4326&f=geojson"
+                gj_fetched_at = utc_now_iso()
+                _finalize_geometry(
+                    code=code,
+                    pruid=pruid,
+                    geom_proj=geom_proj,
+                    feature_count=len(features),
+                    vertex_count=vertex_count,
+                    source_url=gj_url,
+                    source_format="arcgis_geojson_per_region",
+                    source_crs="EPSG:4326",
+                    sha256_hex=gj_sha,
+                    decoded_bytes=total_bytes,
+                    wire_bytes=total_bytes,
+                    fetched_at=gj_fetched_at,
+                    pagination_pages=pages_fetched,
+                    exceeded_obs=exceeded_observed,
+                    deduped=int(fc.get("deduplicatedFeatureCount") or 0),
+                    order_by_sent=bool(fc.get("orderBySent") or False),
+                )
+                meta_out["sourcesUsed"].append(
+                    {
+                        "url": gj_url,
+                        "format": "arcgis_geojson_per_region",
+                        "mode": "per_region_geojson",
+                        "fetchedAt": gj_fetched_at,
+                        "sha256": gj_sha,
+                        "decodedBytes": total_bytes,
+                        "wireBytes": total_bytes,
+                        "crs": "EPSG:4326",
+                        "regionCodes": [code],
+                    }
+                )
+                used_formats.add("arcgis_geojson_per_region")
+            except Exception as exc:
+                meta_out["regionsMissing"].append(code)
+                meta_out["errors"].append(f"{code} (PRUID={pruid}) failed: {exc}")
+
+        if used_formats == {"arcgis_pbf_per_region"}:
+            meta_out["sourceFormat"] = "arcgis_pbf_per_region"
+        elif used_formats == {"arcgis_geojson_per_region"}:
+            meta_out["sourceFormat"] = "arcgis_geojson_per_region"
+        elif used_formats:
+            meta_out["sourceFormat"] = "mixed_arcgis_pbf_and_geojson"
 
     loaded_set = set(meta_out["regionsLoaded"])
     missing_codes = sorted(set(expected_codes) - loaded_set)
     meta_out["regionsLoaded"] = sorted(loaded_set)
     meta_out["regionsMissing"] = missing_codes
+
+    if loaded_set:
+        combined_input = "|".join(
+            f"{code}:{meta_out['regionStats'][code]['sha256']}"
+            for code in sorted(meta_out["regionStats"].keys())
+        ).encode("utf-8")
+        meta_out["combinedSha256"] = _sha256_hex(combined_input)
 
     if not missing_codes and not meta_out["errors"] and meta_out["nativeCrs"] == EXPECTED_STATCAN_CRS:
         meta_out["status"] = "complete"

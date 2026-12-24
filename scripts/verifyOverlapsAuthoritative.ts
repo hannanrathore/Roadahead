@@ -912,6 +912,94 @@ export function assertCompleteStatcanBoundaries(
         `StatCan boundary layer '${layerKey}' contains errors: ${layer.errors.join('; ')}.`
       );
     }
+
+    const sha256Re = /^[0-9a-f]{64}$/;
+    if (layer.combinedSha256 !== undefined) {
+      if (typeof layer.combinedSha256 !== 'string' || !sha256Re.test(layer.combinedSha256)) {
+        throw new Error(
+          `StatCan boundary layer '${layerKey}' has invalid combinedSha256=${JSON.stringify(layer.combinedSha256)}.`
+        );
+      }
+    }
+
+    if (layer.sourcesUsed !== undefined) {
+      if (!Array.isArray(layer.sourcesUsed) || layer.sourcesUsed.length === 0) {
+        throw new Error(
+          `StatCan boundary layer '${layerKey}' has invalid 'sourcesUsed' (must be a non-empty array when present).`
+        );
+      }
+      const covered = new Set<string>();
+      for (let i = 0; i < layer.sourcesUsed.length; i += 1) {
+        const src = layer.sourcesUsed[i] as Record<string, unknown> | null;
+        if (!src || typeof src !== 'object') {
+          throw new Error(
+            `StatCan boundary layer '${layerKey}' sourcesUsed[${i}] must be an object.`
+          );
+        }
+        if (typeof src.url !== 'string' || !src.url.startsWith('https://')) {
+          throw new Error(
+            `StatCan boundary layer '${layerKey}' sourcesUsed[${i}] has invalid or non-HTTPS url=${JSON.stringify(src.url)}.`
+          );
+        }
+        if (typeof src.sha256 !== 'string' || !sha256Re.test(src.sha256)) {
+          throw new Error(
+            `StatCan boundary layer '${layerKey}' sourcesUsed[${i}] has invalid sha256=${JSON.stringify(src.sha256)}.`
+          );
+        }
+        if (typeof src.fetchedAt !== 'string' || !src.fetchedAt.trim()) {
+          throw new Error(
+            `StatCan boundary layer '${layerKey}' sourcesUsed[${i}] is missing fetchedAt.`
+          );
+        }
+        const allowedCrs =
+          src.format === 'arcgis_geojson_per_region' ? 'EPSG:4326' : EXPECTED_STATCAN_CRS;
+        if (src.crs !== allowedCrs) {
+          throw new Error(
+            `StatCan boundary layer '${layerKey}' sourcesUsed[${i}] has unexpected crs=${JSON.stringify(src.crs)} (expected '${allowedCrs}' for format=${JSON.stringify(src.format)}).`
+          );
+        }
+        if (!Array.isArray(src.regionCodes) || src.regionCodes.length === 0) {
+          throw new Error(
+            `StatCan boundary layer '${layerKey}' sourcesUsed[${i}] is missing non-empty regionCodes.`
+          );
+        }
+        for (const rc of src.regionCodes) {
+          if (typeof rc !== 'string' || !expectedSet.has(rc.trim())) {
+            throw new Error(
+              `StatCan boundary layer '${layerKey}' sourcesUsed[${i}] contains invalid regionCode=${JSON.stringify(rc)}.`
+            );
+          }
+          covered.add(rc.trim());
+        }
+      }
+      const uncovered = EXPECTED_STATCAN_REGION_CODES.filter((code) => !covered.has(code));
+      if (uncovered.length > 0) {
+        throw new Error(
+          `StatCan boundary layer '${layerKey}' sourcesUsed missing coverage for regions: ${uncovered.join(', ')}.`
+        );
+      }
+    }
+  }
+
+  const carto = boundaries.cartographic_2021;
+  const digital = boundaries.digital_2021;
+  if (
+    typeof carto.url === 'string' &&
+    carto.url.trim() !== '' &&
+    carto.url === digital.url
+  ) {
+    throw new Error(
+      `StatCan boundary layers cartographic_2021 and digital_2021 must be distinct (identical url=${JSON.stringify(carto.url)}).`
+    );
+  }
+  if (
+    typeof carto.combinedSha256 === 'string' &&
+    carto.combinedSha256.trim() !== '' &&
+    carto.combinedSha256 === digital.combinedSha256
+  ) {
+    throw new Error(
+      `StatCan boundary layers cartographic_2021 and digital_2021 must be distinct (identical combinedSha256=${JSON.stringify(carto.combinedSha256)}).`
+    );
   }
 }
 

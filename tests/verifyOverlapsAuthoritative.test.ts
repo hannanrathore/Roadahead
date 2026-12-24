@@ -1007,3 +1007,187 @@ test('holds overpass_live_fallback records with missing, invalid, naive, or cont
   assert.equal(heldNoCutoff.canonicalGeographicOwnership.provinceCode, null);
 });
 
+test('validates StatCan boundary provenance checksums, source URLs/CRS/coverage, and cross-layer separation', () => {
+  const rec = makeCompactRecord({ osmKey: 'location:node/900', osmElementId: 900 });
+  const baseEv: Record<string, RecordSpatialEvidence> = {
+    'location:node/900': {
+      osmKey: 'location:node/900',
+      osmElementType: 'node',
+      boundaryLayerUsed: 'cartographic_2021',
+      boundaryLookupStatus: 'matched',
+      boundaryLookupError: null,
+      matchedProvinces: ['ON'],
+      distanceToNearestSharedBorderM: 800,
+      nearestSharedBorderPair: 'ON-QC',
+      geometry: {
+        source: 'review_json_node_point',
+        retrievalStatus: 'ok',
+        geometryClass: 'point',
+        isComplete: true,
+        expectedMemberCount: 1,
+        resolvedMemberCount: 1,
+        missingMemberRefs: 0,
+        nestedRelationRefs: 0,
+        osmVersion: null,
+        osmTimestamp: null,
+        queryTimestamp: '2026-12-24T12:00:00Z',
+        changedAfterSnapshot: null,
+        metric: 'point',
+        totalMeasure: 1,
+        distributions: [{ regionCode: 'ON', measure: 1, sharePercent: 100 }],
+      },
+    },
+  };
+
+  const shaA = 'a'.repeat(64);
+  const shaB = 'b'.repeat(64);
+  const validCarto = {
+    status: 'complete',
+    url: 'https://geo.statcan.gc.ca/carto/MapServer/0',
+    nativeCrs: 'EPSG:3347',
+    regionsLoaded: ALL_13_REGIONS,
+    regionsMissing: [],
+    errors: [],
+    combinedSha256: shaA,
+    sourcesUsed: [
+      {
+        url: 'https://geo.statcan.gc.ca/carto/MapServer/0/query?where=1%3D1&f=pbf',
+        format: 'arcgis_pbf_national',
+        crs: 'EPSG:3347',
+        sha256: shaA,
+        fetchedAt: '2026-12-24T12:00:00Z',
+        regionCodes: ALL_13_REGIONS,
+      },
+    ],
+  };
+  const validDigital = {
+    status: 'complete',
+    url: 'https://geo.statcan.gc.ca/digital/MapServer/0',
+    nativeCrs: 'EPSG:3347',
+    regionsLoaded: ALL_13_REGIONS,
+    regionsMissing: [],
+    errors: [],
+    combinedSha256: shaB,
+    sourcesUsed: [
+      {
+        url: 'https://geo.statcan.gc.ca/digital/MapServer/0/query?where=PRUID%3D%2735%27&f=geojson',
+        format: 'arcgis_geojson_per_region',
+        crs: 'EPSG:4326',
+        sha256: shaB,
+        fetchedAt: '2026-12-24T12:00:00Z',
+        regionCodes: ALL_13_REGIONS,
+      },
+    ],
+  };
+
+  const okBundle = makeEvidenceBundle(baseEv);
+  okBundle.boundaries = { cartographic_2021: validCarto, digital_2021: validDigital };
+  const okReport = buildAuthoritativeVerificationReport({
+    reviewReport: wrapReview([rec]),
+    evidenceBundle: okBundle,
+    reviewRunId: '51500133663',
+    reviewArtifactName: 'roadahead-overlap-record-review-51438363402',
+    reviewJsonSha256: 'rev-sha',
+    evidenceJsonSha256: 'ev-sha',
+    expectedOverlapCount: 1,
+  });
+  assert.equal(okReport.validation.verifiedUniqueCount, 1);
+
+  const negativeCases: Array<{ name: string; boundaries: SpatialEvidenceBundle['boundaries']; match: RegExp }> = [
+    {
+      name: 'bad combinedSha256',
+      boundaries: { cartographic_2021: { ...validCarto, combinedSha256: 'abc' }, digital_2021: validDigital },
+      match: /invalid combinedSha256/,
+    },
+    {
+      name: 'empty sourcesUsed',
+      boundaries: { cartographic_2021: { ...validCarto, sourcesUsed: [] }, digital_2021: validDigital },
+      match: /invalid 'sourcesUsed'/,
+    },
+    {
+      name: 'non-HTTPS source url',
+      boundaries: {
+        cartographic_2021: {
+          ...validCarto,
+          sourcesUsed: [{ ...validCarto.sourcesUsed[0], url: 'http://geo.statcan.gc.ca/x' }],
+        },
+        digital_2021: validDigital,
+      },
+      match: /non-HTTPS url/,
+    },
+    {
+      name: 'invalid source sha256',
+      boundaries: {
+        cartographic_2021: {
+          ...validCarto,
+          sourcesUsed: [{ ...validCarto.sourcesUsed[0], sha256: 'bad' }],
+        },
+        digital_2021: validDigital,
+      },
+      match: /invalid sha256/,
+    },
+    {
+      name: 'missing fetchedAt',
+      boundaries: {
+        cartographic_2021: {
+          ...validCarto,
+          sourcesUsed: [{ ...validCarto.sourcesUsed[0], fetchedAt: '' }],
+        },
+        digital_2021: validDigital,
+      },
+      match: /missing fetchedAt/,
+    },
+    {
+      name: 'wrong CRS for PBF source',
+      boundaries: {
+        cartographic_2021: {
+          ...validCarto,
+          sourcesUsed: [{ ...validCarto.sourcesUsed[0], crs: 'EPSG:4326' }],
+        },
+        digital_2021: validDigital,
+      },
+      match: /unexpected crs/,
+    },
+    {
+      name: 'missing region coverage in sourcesUsed',
+      boundaries: {
+        cartographic_2021: {
+          ...validCarto,
+          sourcesUsed: [{ ...validCarto.sourcesUsed[0], regionCodes: ALL_13_REGIONS.filter((c) => c !== 'BC') }],
+        },
+        digital_2021: validDigital,
+      },
+      match: /missing coverage for regions: BC/,
+    },
+    {
+      name: 'identical url across cartographic and digital',
+      boundaries: { cartographic_2021: validCarto, digital_2021: { ...validDigital, url: validCarto.url } },
+      match: /must be distinct.*url/,
+    },
+    {
+      name: 'identical combinedSha256 across cartographic and digital',
+      boundaries: { cartographic_2021: validCarto, digital_2021: { ...validDigital, combinedSha256: shaA } },
+      match: /must be distinct.*combinedSha256/,
+    },
+  ];
+
+  for (const tc of negativeCases) {
+    const badBundle = makeEvidenceBundle(baseEv);
+    badBundle.boundaries = tc.boundaries;
+    assert.throws(
+      () =>
+        buildAuthoritativeVerificationReport({
+          reviewReport: wrapReview([rec]),
+          evidenceBundle: badBundle,
+          reviewRunId: '51500133663',
+          reviewArtifactName: 'roadahead-overlap-record-review-51438363402',
+          reviewJsonSha256: 'rev-sha',
+          evidenceJsonSha256: 'ev-sha',
+          expectedOverlapCount: 1,
+        }),
+      tc.match,
+      `Expected failure for ${tc.name}`
+    );
+  }
+});
+
