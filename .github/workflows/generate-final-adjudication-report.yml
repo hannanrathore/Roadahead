@@ -1,0 +1,175 @@
+name: Generate Final Overlap Adjudication Report (Read-Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      verification_run_id:
+        description: 'GitHub Actions run ID containing AUTHORITATIVE_OVERLAP_VERIFICATION.json'
+        required: true
+        default: '51639682974'
+        type: string
+      verification_artifact_name:
+        description: 'Artifact name from the authoritative verification run'
+        required: true
+        default: 'roadahead-authoritative-overlap-verification-51500133663'
+        type: string
+      verification_artifact_id:
+        description: 'Expected GitHub Actions artifact ID'
+        required: true
+        default: '17791966586'
+        type: string
+      expected_review_run_id:
+        description: 'Original overlap review run ID recorded inside provenance'
+        required: true
+        default: '51500133663'
+        type: string
+      expected_record_count:
+        description: 'Expected exact count of unique overlapping records'
+        required: true
+        default: '806'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  adjudicate:
+    name: Final Read-Only Adjudication Report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install repository dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Validate workflow inputs
+        env:
+          VERIFICATION_RUN_ID: ${{ inputs.verification_run_id }}
+          VERIFICATION_ARTIFACT_NAME: ${{ inputs.verification_artifact_name }}
+          VERIFICATION_ARTIFACT_ID: ${{ inputs.verification_artifact_id }}
+          EXPECTED_REVIEW_RUN_ID: ${{ inputs.expected_review_run_id }}
+          EXPECTED_RECORD_COUNT: ${{ inputs.expected_record_count }}
+        run: |
+          if ! [[ "${VERIFICATION_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid verification_run_id '${VERIFICATION_RUN_ID}'."
+            exit 1
+          fi
+          if [ -z "${VERIFICATION_ARTIFACT_NAME}" ] || ! [[ "${VERIFICATION_ARTIFACT_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid verification_artifact_name '${VERIFICATION_ARTIFACT_NAME}'."
+            exit 1
+          fi
+          if ! [[ "${VERIFICATION_ARTIFACT_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid verification_artifact_id '${VERIFICATION_ARTIFACT_ID}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_REVIEW_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid expected_review_run_id '${EXPECTED_REVIEW_RUN_ID}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_RECORD_COUNT}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid expected_record_count '${EXPECTED_RECORD_COUNT}'."
+            exit 1
+          fi
+
+      - name: Verify artifact ID matches expected authoritative verification artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERIFICATION_RUN_ID: ${{ inputs.verification_run_id }}
+          VERIFICATION_ARTIFACT_NAME: ${{ inputs.verification_artifact_name }}
+          VERIFICATION_ARTIFACT_ID: ${{ inputs.verification_artifact_id }}
+        run: |
+          set -euo pipefail
+          MATCH="$(gh api "repos/${REPO}/actions/runs/${VERIFICATION_RUN_ID}/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.name == \"${VERIFICATION_ARTIFACT_NAME}\") | \"\(.id)|\(.digest // \"\")\"" | head -n 1 || true)"
+          if [ -z "${MATCH}" ]; then
+            echo "::error::Artifact '${VERIFICATION_ARTIFACT_NAME}' not found on run ${VERIFICATION_RUN_ID}."
+            exit 1
+          fi
+          ACTUAL_ID="${MATCH%%|*}"
+          ACTUAL_DIGEST="${MATCH#*|}"
+          if [ "${ACTUAL_ID}" != "${VERIFICATION_ARTIFACT_ID}" ]; then
+            echo "::error::Artifact ID mismatch: expected ${VERIFICATION_ARTIFACT_ID}, found ${ACTUAL_ID}."
+            exit 1
+          fi
+          echo "Verified artifact: name=${VERIFICATION_ARTIFACT_NAME} id=${ACTUAL_ID} digest=${ACTUAL_DIGEST:-unavailable}"
+
+      - name: Download existing authoritative verification artifact (read-only)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.verification_artifact_name }}
+          run-id: ${{ inputs.verification_run_id }}
+          github-token: ${{ github.token }}
+          path: auth-input
+
+      - name: Locate AUTHORITATIVE_OVERLAP_VERIFICATION.json and spatial-evidence.json
+        id: locate_inputs
+        run: |
+          set -euo pipefail
+          VER_JSON="$(find auth-input -type f -name 'AUTHORITATIVE_OVERLAP_VERIFICATION.json' | head -n 1 || true)"
+          if [ -z "${VER_JSON}" ] || [ ! -s "${VER_JSON}" ]; then
+            echo "::error::Could not locate non-empty AUTHORITATIVE_OVERLAP_VERIFICATION.json."
+            exit 1
+          fi
+          EV_JSON="$(find auth-input -type f -name 'spatial-evidence.json' | head -n 1 || true)"
+          echo "verification_json=${VER_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "spatial_evidence_json=${EV_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "Verification JSON: ${VER_JSON}"
+          echo "Spatial Evidence JSON: ${EV_JSON:-not present}"
+
+      - name: Generate final adjudication JSON and Markdown summary
+        env:
+          VERIFICATION_JSON: ${{ steps.locate_inputs.outputs.verification_json }}
+          SPATIAL_EVIDENCE_JSON: ${{ steps.locate_inputs.outputs.spatial_evidence_json }}
+          VERIFICATION_RUN_ID: ${{ inputs.verification_run_id }}
+          VERIFICATION_ARTIFACT_NAME: ${{ inputs.verification_artifact_name }}
+          VERIFICATION_ARTIFACT_ID: ${{ inputs.verification_artifact_id }}
+          EXPECTED_REVIEW_RUN_ID: ${{ inputs.expected_review_run_id }}
+          EXPECTED_RECORD_COUNT: ${{ inputs.expected_record_count }}
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ -n "${SPATIAL_EVIDENCE_JSON}" ]; then
+            EXTRA_ARGS+=("--spatial-evidence-json=${SPATIAL_EVIDENCE_JSON}")
+          fi
+          bunx tsx scripts/generateFinalAdjudicationReport.ts \
+            --verification-json="${VERIFICATION_JSON}" \
+            --out-dir=final-adjudication-out \
+            --verification-run-id="${VERIFICATION_RUN_ID}" \
+            --verification-artifact-name="${VERIFICATION_ARTIFACT_NAME}" \
+            --verification-artifact-id="${VERIFICATION_ARTIFACT_ID}" \
+            --expected-review-run-id="${EXPECTED_REVIEW_RUN_ID}" \
+            --expected-record-count="${EXPECTED_RECORD_COUNT}" \
+            --github-step-summary="${GITHUB_STEP_SUMMARY}" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: Upload downloadable final adjudication report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: roadahead-final-overlap-adjudication-${{ inputs.verification_run_id }}
+          path: |
+            final-adjudication-out/FINAL_OVERLAP_ADJUDICATION_REPORT.json
+            final-adjudication-out/FINAL_OVERLAP_ADJUDICATION_SUMMARY.md
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Clean up temporary downloaded artifact files
+        if: always()
+        run: rm -rf auth-input final-adjudication-out
