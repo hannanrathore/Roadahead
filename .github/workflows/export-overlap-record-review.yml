@@ -1,0 +1,145 @@
+name: Export Overlap Record-Level Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      investigation_run_id:
+        description: 'GitHub Actions run ID containing OVERLAP_AND_MISASSIGNMENT_REPORT.json'
+        required: true
+        default: '51438363402'
+        type: string
+      investigation_artifact_name:
+        description: 'Exact artifact name uploaded by the overlap investigation run'
+        required: true
+        default: 'roadahead-overlap-investigation-50920911899'
+        type: string
+      expected_dataset_run_id:
+        description: 'Expected dataset source run ID recorded inside the report provenance'
+        required: true
+        default: '50920911899'
+        type: string
+      expected_overlap_count:
+        description: 'Expected exact number of overlapping records to verify'
+        required: true
+        default: '806'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  export-review:
+    name: Extract & Validate All 806 Overlap Records
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Validate workflow inputs
+        env:
+          INVESTIGATION_RUN_ID: ${{ inputs.investigation_run_id }}
+          INVESTIGATION_ARTIFACT_NAME: ${{ inputs.investigation_artifact_name }}
+          EXPECTED_DATASET_RUN_ID: ${{ inputs.expected_dataset_run_id }}
+          EXPECTED_OVERLAP_COUNT: ${{ inputs.expected_overlap_count }}
+        run: |
+          if ! [[ "${INVESTIGATION_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid investigation_run_id '${INVESTIGATION_RUN_ID}'."
+            exit 1
+          fi
+          if [ -z "${INVESTIGATION_ARTIFACT_NAME}" ] || ! [[ "${INVESTIGATION_ARTIFACT_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid investigation_artifact_name '${INVESTIGATION_ARTIFACT_NAME}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_DATASET_RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid expected_dataset_run_id '${EXPECTED_DATASET_RUN_ID}'."
+            exit 1
+          fi
+          if ! [[ "${EXPECTED_OVERLAP_COUNT}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid expected_overlap_count '${EXPECTED_OVERLAP_COUNT}'."
+            exit 1
+          fi
+
+      - name: Download existing investigation artifact (read-only)
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.investigation_artifact_name }}
+          run-id: ${{ inputs.investigation_run_id }}
+          github-token: ${{ github.token }}
+          path: review-input
+
+      - name: Locate OVERLAP_AND_MISASSIGNMENT_REPORT.json
+        id: locate_json
+        run: |
+          set -euo pipefail
+          FOUND="$(find review-input -type f -name 'OVERLAP_AND_MISASSIGNMENT_REPORT.json' | head -n 1 || true)"
+          if [ -z "${FOUND}" ] || [ ! -s "${FOUND}" ]; then
+            echo "::error::Could not locate non-empty OVERLAP_AND_MISASSIGNMENT_REPORT.json inside downloaded artifact."
+            find review-input -maxdepth 4 -ls || true
+            exit 1
+          fi
+          echo "input_json=${FOUND}" >> "${GITHUB_OUTPUT}"
+          echo "Located source report: ${FOUND}"
+
+      - name: Build and validate compact record-level overlap review
+        env:
+          INPUT_JSON: ${{ steps.locate_json.outputs.input_json }}
+          INVESTIGATION_RUN_ID: ${{ inputs.investigation_run_id }}
+          INVESTIGATION_ARTIFACT_NAME: ${{ inputs.investigation_artifact_name }}
+          EXPECTED_DATASET_RUN_ID: ${{ inputs.expected_dataset_run_id }}
+          EXPECTED_OVERLAP_COUNT: ${{ inputs.expected_overlap_count }}
+          OUTPUT_ARTIFACT_NAME: roadahead-overlap-record-review-${{ inputs.investigation_run_id }}
+        run: |
+          bunx tsx scripts/exportOverlapRecordReview.ts \
+            --input="${INPUT_JSON}" \
+            --out-dir=overlap-record-review \
+            --investigation-run-id="${INVESTIGATION_RUN_ID}" \
+            --investigation-artifact-name="${INVESTIGATION_ARTIFACT_NAME}" \
+            --expected-dataset-run-id="${EXPECTED_DATASET_RUN_ID}" \
+            --expected-overlap-count="${EXPECTED_OVERLAP_COUNT}" \
+            --output-artifact-name="${OUTPUT_ARTIFACT_NAME}"
+
+      - name: Publish concise counts summary to GitHub Actions job summary
+        if: always()
+        run: |
+          if [ -f "overlap-record-review/OVERLAP_RECORD_LEVEL_REVIEW_SUMMARY.md" ]; then
+            cat overlap-record-review/OVERLAP_RECORD_LEVEL_REVIEW_SUMMARY.md >> "${GITHUB_STEP_SUMMARY}"
+          else
+            {
+              echo "## RoadAhead Overlap Record-Level Review"
+              echo "No summary was generated — inspect the failed steps above."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload compact record-level review artifact
+        if: always() && hashFiles('overlap-record-review/OVERLAP_RECORD_LEVEL_REVIEW.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: roadahead-overlap-record-review-${{ inputs.investigation_run_id }}
+          path: |
+            overlap-record-review/OVERLAP_RECORD_LEVEL_REVIEW.json
+            overlap-record-review/OVERLAP_RECORD_LEVEL_REVIEW_SUMMARY.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary downloaded artifact directory
+        if: always()
+        run: rm -rf review-input
