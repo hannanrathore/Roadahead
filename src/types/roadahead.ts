@@ -358,7 +358,7 @@ export interface SavedRoute {
 
 export type DistanceUnit = 'km' | 'mi';
 export type DrivingTheme = 'light' | 'dark';
-export type NavTab = 'map' | 'search' | 'saved' | 'settings';
+export type NavTab = 'explore' | 'map' | 'search' | 'saved' | 'settings';
 
 export interface AppSettings {
   distanceUnit: DistanceUnit;

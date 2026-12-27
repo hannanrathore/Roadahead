@@ -1,0 +1,61 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private RoadAhead user profile stored per authenticated Google account. Contains only minimal identity and audit timestamps.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID matching the document ID and request.auth.uid.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": ["string", "null"],
+          "description": "User display name provided by Google Auth, or null if unavailable.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": ["string", "null"],
+          "format": "email",
+          "description": "User email address provided by Google Auth, or null if unavailable.",
+          "maxLength": 320,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "photoURL": {
+          "type": ["string", "null"],
+          "format": "uri",
+          "description": "External HTTPS profile image URL from Google Auth, or null if unavailable.",
+          "maxLength": 2048,
+          "pattern": "^https://.*"
+        },
+        "createdAt": {
+          "type": "object",
+          "format": "timestamp",
+          "description": "Server timestamp set once when the profile document is created. Immutable on update."
+        },
+        "updatedAt": {
+          "type": "object",
+          "format": "timestamp",
+          "description": "Server timestamp updated on every sign-in profile sync."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile document keyed by Firebase Auth UID. No cross-user read, write, or list access."
+    }
+  }
+}

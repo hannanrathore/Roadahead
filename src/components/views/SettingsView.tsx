@@ -26,6 +26,7 @@ import type {
   UserLocationState,
 } from '../../types/roadahead';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { AccountSection } from '../settings/AccountSection';
 import { RegionalDatasetsSection } from '../settings/RegionalDatasetsSection';
 
 interface SettingsViewProps {
@@ -140,6 +141,9 @@ export function SettingsView({
             </button>
           )}
         </header>
+
+        {/* Optional Google Account (Guest-First) */}
+        <AccountSection />
 
         {/* Display & Units */}
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">

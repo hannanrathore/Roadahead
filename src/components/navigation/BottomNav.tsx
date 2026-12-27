@@ -1,4 +1,4 @@
-import { Bookmark, Map, Search, Settings } from 'lucide-react';
+import { Bookmark, Compass, Map, Search, Settings } from 'lucide-react';
 import type { NavTab } from '../../types/roadahead';
 
 interface BottomNavProps {
@@ -9,6 +9,7 @@ interface BottomNavProps {
 }
 
 const TABS: Array<{ id: NavTab; label: string; icon: typeof Map }> = [
+  { id: 'explore', label: 'Explore', icon: Compass },
   { id: 'map', label: 'Map', icon: Map },
   { id: 'search', label: 'Search', icon: Search },
   { id: 'saved', label: 'Saved', icon: Bookmark },
@@ -21,7 +22,7 @@ export function BottomNav({ activeTab, savedCount, onSelectTab, onOpenHome }: Bo
       {/* Mobile fixed bottom navigation bar */}
       <nav
         aria-label="Primary navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-[500] h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 items-center px-1"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-[500] h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center px-1"
       >
         {TABS.map((tab) => {
           const Icon = tab.icon;

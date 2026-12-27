@@ -104,6 +104,7 @@ export function CanadaMap({
   const userLayerRef = useRef<L.LayerGroup | null>(null);
   const onViewportChangeRef = useRef(onViewportChange);
   onViewportChangeRef.current = onViewportChange;
+  const lastFocusedLocationIdRef = useRef<string | null>(null);
 
   const readViewport = (map: L.Map): MapViewportSnapshot => {
     const c = map.getCenter();
@@ -314,13 +315,18 @@ export function CanadaMap({
       marker.bindTooltip(loc.name, { direction: 'top', offset: [0, -10] });
       marker.addTo(layer);
 
-      if (isSelected && map) {
+      if (isSelected && map && lastFocusedLocationIdRef.current !== selectedLocationId) {
         const currentZoom = map.getZoom();
         map.setView([loc.coordinates.lat, loc.coordinates.lng], Math.max(currentZoom, 11), {
           animate: false,
         });
+        lastFocusedLocationIdRef.current = selectedLocationId;
       }
     });
+
+    if (!selectedLocationId) {
+      lastFocusedLocationIdRef.current = null;
+    }
   }, [locations, selectedLocationId, onSelectLocation]);
 
   const handleZoomIn = () => mapInstanceRef.current?.zoomIn();

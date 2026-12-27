@@ -6,6 +6,7 @@ import type { MapViewportSnapshot } from './components/map/CanadaMap';
 import { BottomNav } from './components/navigation/BottomNav';
 import { RoutePlannerSheet } from './components/route/RoutePlannerSheet';
 import { LocationDetailSheet } from './components/services/LocationDetailSheet';
+import { ExploreView } from './components/views/ExploreView';
 import { LandingPage } from './components/views/LandingPage';
 import { MapExploreView } from './components/views/MapExploreView';
 import { SavedView } from './components/views/SavedView';
@@ -76,7 +77,7 @@ export default function App() {
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     return !isStandalone;
   });
-  const [activeTab, setActiveTab] = useState<NavTab>('map');
+  const [activeTab, setActiveTab] = useState<NavTab>('explore');
 
   const [selectedRegion, setSelectedRegion] = useState<ProvinceTerritoryCode | null>(null);
   const [mapCenter, setMapCenter] = useState<GeoPoint>(CANADA_NATIONAL_CENTER);
@@ -675,23 +676,28 @@ export default function App() {
     []
   );
 
-  const handleJumpToPlace = useCallback((place: GeocodeResult) => {
-    setActiveRoute(null);
-    setStrictRegionQuery(false);
-    setSelectedRegion(place.provinceCode ?? null);
-    setZoomRequiredMessage(null);
-    setServicesError(null);
-    setPackInstallError(null);
-    setRawOsmLocations([]);
-    setExits([]);
-    setMapCenter(place.coordinates);
-    setMapZoom(11);
-    setQueryCenter(place.coordinates);
-    setScanBounds(buildLocalViewportBounds(place.coordinates));
-    setScanAreaLabel(place.shortName);
-    setHasActiveAreaQuery(true);
-    setActiveTab('map');
-  }, []);
+  const handleJumpToPlace = useCallback(
+    (place: GeocodeResult, options?: { stayOnTab?: boolean }) => {
+      setActiveRoute(null);
+      setStrictRegionQuery(false);
+      setSelectedRegion(place.provinceCode ?? null);
+      setZoomRequiredMessage(null);
+      setServicesError(null);
+      setPackInstallError(null);
+      setRawOsmLocations([]);
+      setExits([]);
+      setMapCenter(place.coordinates);
+      setMapZoom(11);
+      setQueryCenter(place.coordinates);
+      setScanBounds(buildLocalViewportBounds(place.coordinates));
+      setScanAreaLabel(place.shortName);
+      setHasActiveAreaQuery(true);
+      if (!options?.stayOnTab) {
+        setActiveTab('map');
+      }
+    },
+    []
+  );
 
   const handleRefreshLive = useCallback(() => {
     if (!activeRoute && !scanBounds) {
@@ -879,7 +885,7 @@ export default function App() {
         }
         onStartExploring={() => {
           openApp();
-          setActiveTab('map');
+          setActiveTab('explore');
         }}
         onOpenRoutePlanner={() => {
           openApp();
@@ -906,6 +912,57 @@ export default function App() {
       />
 
       <main className="flex-1 min-w-0 relative">
+        {activeTab === 'explore' && (
+          <ExploreView
+            mapCenter={mapCenter}
+            mapZoom={mapZoom}
+            selectedRegion={selectedRegion}
+            hasActiveAreaQuery={hasActiveAreaQuery}
+            scanAreaLabel={scanAreaLabel}
+            scanProgress={scanProgress}
+            zoomRequiredMessage={zoomRequiredMessage}
+            dataFromCache={dataFromCache}
+            dataCachedAt={dataCachedAt}
+            dataSourceKind={dataSourceKind}
+            dataSourceLabel={dataSourceLabel}
+            dataSnapshotDate={dataSnapshotDate}
+            locations={locations}
+            exits={exits}
+            showExits={settings.showExitsOnMap}
+            selectedCategory={selectedCategory}
+            selectedLocationId={selectedLocation?.id ?? null}
+            activeRoute={activeRoute}
+            userLocation={userLocation}
+            savedLocations={savedLocations}
+            isLoadingServices={isLoadingServices}
+            servicesError={servicesError}
+            missingRegionPacks={missingRegionPacks}
+            packInstallProgress={packInstallProgress}
+            packInstallError={packInstallError}
+            distanceUnit={settings.distanceUnit}
+            onSelectCategory={setSelectedCategory}
+            onSelectRegion={(r) => void handleSelectRegion(r, { stayOnTab: true })}
+            onSelectLocation={setSelectedLocation}
+            onToggleSaveLocation={handleToggleSaveLocation}
+            onRouteToService={handleRouteToService}
+            onOpenRoutePlanner={() => {
+              setRouteError(null);
+              setIsRoutePlannerOpen(true);
+            }}
+            onDownloadRegionPack={handleInstallRegionPack}
+            onRequestUserLocation={handleRequestUserLocation}
+            onResetCanadaView={handleResetCanadaView}
+            onRetryLoadServices={handleRefreshLive}
+            onRefreshLive={handleRefreshLive}
+            onZoomInAndScan={handleZoomInAndScan}
+            onQuickSelectHub={handleQuickSelectHub}
+            onJumpToPlace={(place) => handleJumpToPlace(place, { stayOnTab: true })}
+            onScanArea={handleScanArea}
+            onViewportChange={handleViewportChange}
+            onLaunchCorridor={handleLaunchLandingCorridor}
+          />
+        )}
+
         {activeTab === 'map' && (
           <>
             <MapExploreView

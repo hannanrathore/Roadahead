@@ -1,0 +1,124 @@
+rules_version = '2';
+
+// PROPOSED FIRESTORE SECURITY RULES — ROAD AHEAD PHASE 2 (NOT DEPLOYED)
+// Project: roadaheadfirstversion | Database: (default)
+// Review carefully before manually applying in Firebase Console or deploying.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny safety net: block all reads and writes unless explicitly matched below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // --- UserProfile Validation Blueprint (synced with firebase-blueprint.json) ---
+    function isValidDisplayName(val) {
+      return val == null || (val is string && val.size() <= 120);
+    }
+
+    function isValidEmail(val) {
+      return val == null
+        || (val is string
+          && val.size() <= 320
+          && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+          && 'email' in request.auth.token
+          && val == request.auth.token.email);
+    }
+
+    function isValidPhotoUrl(val) {
+      return val == null
+        || (val is string
+          && val.size() <= 2048
+          && val.matches('^https://.*'));
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == uid
+        && data.uid == request.auth.uid
+        && isValidDisplayName(data.displayName)
+        && isValidEmail(data.email)
+        && isValidPhotoUrl(data.photoURL)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Private User Profiles: /users/{uid} ---
+    match /users/{uid} {
+      // Only the verified authenticated owner can read their own profile document.
+      allow get: if isVerifiedUser() && isValidId(uid) && isOwner(uid);
+
+      // Listing or querying across users is strictly forbidden.
+      allow list: if false;
+
+      // Only the verified owner can create their profile with exact schema & server timestamps.
+      allow create: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Only the verified owner can update profile display fields & updatedAt.
+      // `uid` and `createdAt` are strictly immutable.
+      allow update: if isVerifiedUser()
+        && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'email',
+          'photoURL',
+          'updatedAt'
+        ]);
+
+      // Account deletion is not enabled in Phase 2.
+      allow delete: if false;
+    }
+  }
+}
