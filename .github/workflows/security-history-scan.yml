@@ -1,0 +1,313 @@
+name: Security History Scan (Gitleaks & Credential Files)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-history-scan-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  history-scan:
+    name: Full Git History Secret & Credential-File Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    env:
+      GITLEAKS_VERSION: '8.30.1'
+      GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+      SCAN_WORK_DIR: ${{ runner.temp }}/roadahead-history-scan
+
+    steps:
+      - name: Checkout repository with full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch all available branches and tags
+        id: git_refs
+        run: |
+          set -euo pipefail
+          git fetch --no-recurse-submodules --prune --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          COMMIT_COUNT="$(git rev-list --all --count)"
+          BRANCH_COUNT="$(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -v '^origin/HEAD$' | wc -l | tr -d ' ')"
+          TAG_COUNT="$(git tag -l | wc -l | tr -d ' ')"
+          echo "commit_count=${COMMIT_COUNT}" >> "${GITHUB_OUTPUT}"
+          echo "branch_count=${BRANCH_COUNT}" >> "${GITHUB_OUTPUT}"
+          echo "tag_count=${TAG_COUNT}" >> "${GITHUB_OUTPUT}"
+          echo "Fetched full Git history: ${COMMIT_COUNT} commit(s), ${BRANCH_COUNT} remote branch(es), ${TAG_COUNT} tag(s)."
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install version-pinned Gitleaks CLI (with SHA-256 verification)
+        run: |
+          set -euo pipefail
+          mkdir -p "${SCAN_WORK_DIR}/bin"
+          ARCHIVE="${SCAN_WORK_DIR}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 --max-time 120 -o "${ARCHIVE}" "${URL}"
+          echo "${GITLEAKS_SHA256}  ${ARCHIVE}" | sha256sum -c -
+          tar -xzf "${ARCHIVE}" -C "${SCAN_WORK_DIR}/bin" gitleaks
+          chmod +x "${SCAN_WORK_DIR}/bin/gitleaks"
+          rm -f "${ARCHIVE}"
+          echo "${SCAN_WORK_DIR}/bin" >> "${GITHUB_PATH}"
+          "${SCAN_WORK_DIR}/bin/gitleaks" version
+
+      - name: Scan complete Git history with Gitleaks (fully redacted)
+        id: gitleaks_scan
+        run: |
+          set +e
+          mkdir -p "${SCAN_WORK_DIR}"
+          REPORT_FILE="${SCAN_WORK_DIR}/gitleaks-report.json"
+          STDERR_FILE="${SCAN_WORK_DIR}/gitleaks-stderr.log"
+
+          gitleaks git . \
+            --log-opts="--all" \
+            --redact=100 \
+            --no-banner \
+            --report-format json \
+            --report-path "${REPORT_FILE}" \
+            --exit-code 2 \
+            > /dev/null 2> "${STDERR_FILE}"
+
+          EXIT_CODE=$?
+          set -e
+
+          if [ "${EXIT_CODE}" -eq 0 ]; then
+            echo "status=clean" >> "${GITHUB_OUTPUT}"
+            echo "Gitleaks completed: no potential secrets detected across full Git history."
+          elif [ "${EXIT_CODE}" -eq 2 ]; then
+            echo "status=findings" >> "${GITHUB_OUTPUT}"
+            echo "::warning::Gitleaks completed: potential secret findings detected (values redacted; see Job Summary)."
+          else
+            echo "status=error" >> "${GITHUB_OUTPUT}"
+            echo "::error::Gitleaks failed to complete (exit code ${EXIT_CODE})."
+          fi
+          echo "exit_code=${EXIT_CODE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Check full Git history for credential, env, key, and service-account filenames
+        id: filename_scan
+        run: |
+          set -euo pipefail
+          mkdir -p "${SCAN_WORK_DIR}"
+          HISTORY_FILES="${SCAN_WORK_DIR}/history-files.txt"
+          git log --all --full-history --name-only --pretty=format:"__COMMIT__%h|%cs" > "${HISTORY_FILES}"
+          echo "status=completed" >> "${GITHUB_OUTPUT}"
+          echo "Historical filename list generated safely (no file contents read)."
+
+      - name: Build redacted job summary and evaluate final scan result
+        id: summary
+        if: always()
+        env:
+          COMMIT_COUNT: ${{ steps.git_refs.outputs.commit_count || 'unknown' }}
+          BRANCH_COUNT: ${{ steps.git_refs.outputs.branch_count || 'unknown' }}
+          TAG_COUNT: ${{ steps.git_refs.outputs.tag_count || 'unknown' }}
+          GITLEAKS_STATUS: ${{ steps.gitleaks_scan.outputs.status || 'error' }}
+          GITLEAKS_EXIT_CODE: ${{ steps.gitleaks_scan.outputs.exit_code || 'unknown' }}
+          FILENAME_STATUS: ${{ steps.filename_scan.outputs.status || 'error' }}
+        run: |
+          node <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const workDir = process.env.SCAN_WORK_DIR;
+          const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+          const reportPath = path.join(workDir, 'gitleaks-report.json');
+          const historyPath = path.join(workDir, 'history-files.txt');
+
+          const commitCount = process.env.COMMIT_COUNT || 'unknown';
+          const branchCount = process.env.BRANCH_COUNT || 'unknown';
+          const tagCount = process.env.TAG_COUNT || 'unknown';
+          const gitleaksStatus = process.env.GITLEAKS_STATUS || 'error';
+          const gitleaksExitCode = process.env.GITLEAKS_EXIT_CODE || 'unknown';
+          const filenameStatus = process.env.FILENAME_STATUS || 'error';
+
+          const escapeMd = (value) =>
+            String(value ?? '')
+              .replace(/\|/g, '\\|')
+              .replace(/[\r\n`]+/g, ' ')
+              .trim();
+
+          // 1. Parse Gitleaks redacted JSON report using ONLY non-secret metadata fields.
+          let gitleaksFindings = [];
+          let reportParseError = false;
+          if (gitleaksStatus === 'clean' || gitleaksStatus === 'findings') {
+            if (fs.existsSync(reportPath)) {
+              try {
+                const raw = fs.readFileSync(reportPath, 'utf8').trim();
+                const parsed = raw ? JSON.parse(raw) : [];
+                if (Array.isArray(parsed)) {
+                  gitleaksFindings = parsed.map((item) => ({
+                    ruleId: escapeMd(item.RuleID || 'unknown-rule'),
+                    file: escapeMd(item.File || 'unknown-file'),
+                    line: Number.isFinite(item.StartLine) ? item.StartLine : 'n/a',
+                    commit: escapeMd(String(item.Commit || '').slice(0, 12) || 'unknown'),
+                    date: escapeMd(String(item.Date || '').slice(0, 10) || 'unknown'),
+                  }));
+                } else {
+                  reportParseError = true;
+                }
+              } catch {
+                reportParseError = true;
+              }
+            } else if (gitleaksStatus === 'findings') {
+              reportParseError = true;
+            }
+          }
+
+          // 2. Analyze historical filenames without reading any file contents.
+          const safeEnvTemplates = new Set([
+            '.env.example',
+            '.env.sample',
+            '.env.template',
+            '.env.dist',
+          ]);
+
+          const classifyHistoricalPath = (filePath) => {
+            const normalized = filePath.replace(/\\/g, '/').trim();
+            if (!normalized) return null;
+            const base = normalized.split('/').pop().toLowerCase();
+
+            if (safeEnvTemplates.has(base)) return null;
+            if (base === '.env' || base.startsWith('.env.')) {
+              return 'Environment file (.env)';
+            }
+            if (/service[-_]?account.*\.json$/i.test(base) || /firebase[-_]?adminsdk.*\.json$/i.test(base)) {
+              return 'Service-account / Admin SDK JSON';
+            }
+            if (/\.(pem|key|p12|pfx|jks|keystore)$/i.test(base)) {
+              return 'Private key / keystore file';
+            }
+            if (
+              base === 'credentials.json' ||
+              /client[-_]?secret.*\.json$/i.test(base) ||
+              /^id_(rsa|dsa|ecdsa|ed25519)$/.test(base) ||
+              base === '.netrc' ||
+              base === '.npmrc' ||
+              base === '.pypirc'
+            ) {
+              return 'Credential / auth config file';
+            }
+            return null;
+          };
+
+          const fileHits = new Map();
+          if (filenameStatus === 'completed' && fs.existsSync(historyPath)) {
+            const lines = fs.readFileSync(historyPath, 'utf8').split(/\r?\n/);
+            let currentCommit = 'unknown';
+            let currentDate = 'unknown';
+            for (const line of lines) {
+              if (line.startsWith('__COMMIT__')) {
+                const parts = line.slice('__COMMIT__'.length).split('|');
+                currentCommit = escapeMd(parts[0] || 'unknown');
+                currentDate = escapeMd(parts[1] || 'unknown');
+                continue;
+              }
+              const category = classifyHistoricalPath(line);
+              if (!category) continue;
+              const existing = fileHits.get(line);
+              if (existing) {
+                existing.commitCount += 1;
+              } else {
+                fileHits.set(line, {
+                  path: escapeMd(line),
+                  category,
+                  commitCount: 1,
+                  latestCommit: currentCommit,
+                  latestDate: currentDate,
+                });
+              }
+            }
+          }
+
+          const historicalMatches = Array.from(fileHits.values());
+          const scanFailed =
+            gitleaksStatus === 'error' ||
+            reportParseError ||
+            filenameStatus !== 'completed';
+          const hasFindings = gitleaksFindings.length > 0 || historicalMatches.length > 0;
+
+          const lines = [];
+          lines.push('## RoadAhead Git History Security Scan');
+          lines.push('');
+          lines.push(`- **Overall Scan Status:** ${scanFailed ? 'FAILED (scan did not complete cleanly)' : 'COMPLETED'}`);
+          lines.push(`- **Git Scope Scanned:** ${commitCount} commit(s), ${branchCount} branch(es), ${tagCount} tag(s)`);
+          lines.push(`- **Potential Secrets Detected (Gitleaks v${process.env.GITLEAKS_VERSION}):** ${gitleaksStatus === 'error' || reportParseError ? 'UNKNOWN (scan error)' : gitleaksFindings.length > 0 ? `YES (${gitleaksFindings.length} finding(s) — all values redacted)` : 'NO (0 findings)'}`);
+          lines.push(`- **Historical Credential-File References Found:** ${filenameStatus !== 'completed' ? 'UNKNOWN (scan error)' : historicalMatches.length > 0 ? `YES (${historicalMatches.length} unique path(s))` : 'NO (0 paths)'}`);
+          lines.push('- **Raw Report Artifacts Uploaded:** None (intentionally disabled)');
+          lines.push('- **Secret Value Exposure:** Redacted (`--redact=100`); only rule IDs, paths, line numbers, short commits, and dates are reported.');
+          lines.push('');
+
+          if (gitleaksFindings.length > 0) {
+            lines.push('### Potential Secret Findings (Redacted Metadata Only)');
+            lines.push('');
+            lines.push('| Rule ID | File | Line | Commit | Date |');
+            lines.push('| --- | --- | ---: | --- | --- |');
+            for (const f of gitleaksFindings.slice(0, 100)) {
+              lines.push(`| \`${f.ruleId}\` | \`${f.file}\` | ${f.line} | \`${f.commit}\` | ${f.date} |`);
+            }
+            if (gitleaksFindings.length > 100) {
+              lines.push('');
+              lines.push(`_Showing first 100 of ${gitleaksFindings.length} findings. Review history privately before changing visibility._`);
+            }
+            lines.push('');
+          }
+
+          if (historicalMatches.length > 0) {
+            lines.push('### Historical Credential-File References');
+            lines.push('');
+            lines.push('| Path | Category | Commits | Most Recent Commit | Date |');
+            lines.push('| --- | --- | ---: | --- | --- |');
+            for (const h of historicalMatches.slice(0, 100)) {
+              lines.push(`| \`${h.path}\` | ${h.category} | ${h.commitCount} | \`${h.latestCommit}\` | ${h.latestDate} |`);
+            }
+            if (historicalMatches.length > 100) {
+              lines.push('');
+              lines.push(`_Showing first 100 of ${historicalMatches.length} unique historical paths._`);
+            }
+            lines.push('');
+          }
+
+          lines.push('### Recommended Next Action');
+          lines.push('');
+          if (scanFailed) {
+            lines.push(`- **Do NOT change repository visibility yet.** The scan failed to complete cleanly (Gitleaks exit code: \`${escapeMd(gitleaksExitCode)}\`, filename check: \`${escapeMd(filenameStatus)}\`). Re-run this workflow or inspect the step failure before proceeding.`);
+          } else if (hasFindings) {
+            lines.push('- **Do NOT make the repository public yet.**');
+            lines.push('- Review each flagged commit/file privately (note: public Firebase web config identifiers may appear as false positives, whereas service-account keys, private keys, API secrets, and `.env` values are real exposures).');
+            lines.push('- If any real credential was ever committed: **rotate/revoke it immediately**, then rewrite Git history (e.g., with `git filter-repo`) and re-run this workflow until it completes with 0 findings.');
+          } else {
+            lines.push('- Both Gitleaks secret scanning and historical credential-file checks completed with **0 findings** across all fetched commits, branches, and tags.');
+            lines.push('- Before switching visibility to public, also confirm GitHub *Secret scanning / Push protection*, Google Cloud API key referrer restrictions, and live Firestore rules match `firestore.rules`.');
+          }
+
+          fs.appendFileSync(summaryFile, lines.join('\n') + '\n');
+
+          if (scanFailed) {
+            console.error('Security history scan did not complete cleanly.');
+            process.exit(1);
+          }
+          if (hasFindings) {
+            console.error(
+              `Security history scan completed with findings (gitleaks=${gitleaksFindings.length}, historicalFiles=${historicalMatches.length}). All secret values remain redacted.`
+            );
+            process.exit(1);
+          }
+          console.log('Security history scan completed cleanly with 0 findings.');
+          EOF
+
+      - name: Remove temporary scan reports and logs
+        if: always()
+        run: rm -rf "${SCAN_WORK_DIR}"
