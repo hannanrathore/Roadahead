@@ -32,18 +32,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fetch all available branches and tags
-        id: git_refs
+      - name: Verify full local Git history and refs (no network request)
         run: |
           set -euo pipefail
-          git fetch --no-recurse-submodules --prune --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git rev-parse --is-inside-work-tree >/dev/null
+          IS_SHALLOW="$(git rev-parse --is-shallow-repository)"
+          if [ "${IS_SHALLOW}" = "true" ]; then
+            echo "::error::Repository checkout is shallow; fetch-depth: 0 is required for a complete Git history scan."
+            exit 1
+          fi
           COMMIT_COUNT="$(git rev-list --all --count)"
-          BRANCH_COUNT="$(git for-each-ref --format='%(refname:short)' refs/remotes/origin | grep -v '^origin/HEAD$' | wc -l | tr -d ' ')"
+          REMOTE_BRANCH_COUNT="$(git for-each-ref --format='%(refname:short)' refs/remotes/origin | { grep -v '^origin/HEAD$' || true; } | wc -l | tr -d ' ')"
+          LOCAL_BRANCH_COUNT="$(git for-each-ref --format='%(refname:short)' refs/heads | wc -l | tr -d ' ')"
           TAG_COUNT="$(git tag -l | wc -l | tr -d ' ')"
-          echo "commit_count=${COMMIT_COUNT}" >> "${GITHUB_OUTPUT}"
-          echo "branch_count=${BRANCH_COUNT}" >> "${GITHUB_OUTPUT}"
-          echo "tag_count=${TAG_COUNT}" >> "${GITHUB_OUTPUT}"
-          echo "Fetched full Git history: ${COMMIT_COUNT} commit(s), ${BRANCH_COUNT} remote branch(es), ${TAG_COUNT} tag(s)."
+          if [ "${COMMIT_COUNT}" -eq 0 ]; then
+            echo "::error::No commits found in checked-out Git history."
+            exit 1
+          fi
+          echo "Verified full local Git history (offline): ${COMMIT_COUNT} commit(s), ${REMOTE_BRANCH_COUNT} remote branch ref(s), ${LOCAL_BRANCH_COUNT} local branch(es), ${TAG_COUNT} tag(s)."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -117,9 +123,6 @@ jobs:
         if: always()
         env:
           SCAN_WORK_DIR: ${{ runner.temp }}/roadahead-history-scan
-          COMMIT_COUNT: ${{ steps.git_refs.outputs.commit_count || 'unknown' }}
-          BRANCH_COUNT: ${{ steps.git_refs.outputs.branch_count || 'unknown' }}
-          TAG_COUNT: ${{ steps.git_refs.outputs.tag_count || 'unknown' }}
           GITLEAKS_STATUS: ${{ steps.gitleaks_scan.outputs.status || 'error' }}
           GITLEAKS_EXIT_CODE: ${{ steps.gitleaks_scan.outputs.exit_code || 'unknown' }}
           FILENAME_STATUS: ${{ steps.filename_scan.outputs.status || 'error' }}
@@ -127,15 +130,55 @@ jobs:
           node <<'EOF'
           const fs = require('node:fs');
           const path = require('node:path');
+          const { execFileSync } = require('node:child_process');
 
           const workDir = process.env.SCAN_WORK_DIR;
           const summaryFile = process.env.GITHUB_STEP_SUMMARY;
           const reportPath = path.join(workDir, 'gitleaks-report.json');
           const historyPath = path.join(workDir, 'history-files.txt');
 
-          const commitCount = process.env.COMMIT_COUNT || 'unknown';
-          const branchCount = process.env.BRANCH_COUNT || 'unknown';
-          const tagCount = process.env.TAG_COUNT || 'unknown';
+          const runGit = (args) => {
+            try {
+              return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+            } catch {
+              return null;
+            }
+          };
+
+          const isShallowRaw = runGit(['rev-parse', '--is-shallow-repository']);
+          const isShallow = isShallowRaw === 'true';
+          const commitCount = runGit(['rev-list', '--all', '--count']) ?? 'unknown';
+          const remoteBranchesRaw = runGit(['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin']);
+          const branchCount =
+            remoteBranchesRaw === null
+              ? 'unknown'
+              : String(
+                  remoteBranchesRaw
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter((line) => line && line !== 'origin/HEAD').length
+                );
+          const localBranchesRaw = runGit(['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
+          const localBranchCount =
+            localBranchesRaw === null
+              ? 'unknown'
+              : String(
+                  localBranchesRaw
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean).length
+                );
+          const tagsRaw = runGit(['tag', '-l']);
+          const tagCount =
+            tagsRaw === null
+              ? 'unknown'
+              : String(
+                  tagsRaw
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter(Boolean).length
+                );
+
           const gitleaksStatus = process.env.GITLEAKS_STATUS || 'error';
           const gitleaksExitCode = process.env.GITLEAKS_EXIT_CODE || 'unknown';
           const filenameStatus = process.env.FILENAME_STATUS || 'error';
@@ -240,6 +283,7 @@ jobs:
 
           const historicalMatches = Array.from(fileHits.values());
           const scanFailed =
+            isShallow ||
             gitleaksStatus === 'error' ||
             reportParseError ||
             filenameStatus !== 'completed';
@@ -249,7 +293,7 @@ jobs:
           lines.push('## RoadAhead Git History Security Scan');
           lines.push('');
           lines.push(`- **Overall Scan Status:** ${scanFailed ? 'FAILED (scan did not complete cleanly)' : 'COMPLETED'}`);
-          lines.push(`- **Git Scope Scanned:** ${commitCount} commit(s), ${branchCount} branch(es), ${tagCount} tag(s)`);
+          lines.push(`- **Git Scope Scanned:** ${commitCount} commit(s), ${branchCount} remote branch ref(s), ${localBranchCount} local branch(es), ${tagCount} tag(s)${isShallow ? ' (SHALLOW CHECKOUT ERROR)' : ''}`);
           lines.push(`- **Potential Secrets Detected (Gitleaks v${process.env.GITLEAKS_VERSION}):** ${gitleaksStatus === 'error' || reportParseError ? 'UNKNOWN (scan error)' : gitleaksFindings.length > 0 ? `YES (${gitleaksFindings.length} finding(s) — all values redacted)` : 'NO (0 findings)'}`);
           lines.push(`- **Historical Credential-File References Found:** ${filenameStatus !== 'completed' ? 'UNKNOWN (scan error)' : historicalMatches.length > 0 ? `YES (${historicalMatches.length} unique path(s))` : 'NO (0 paths)'}`);
           lines.push('- **Raw Report Artifacts Uploaded:** None (intentionally disabled)');
