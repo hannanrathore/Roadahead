@@ -11,19 +11,44 @@ export enum OperationType {
 
 export interface FirestoreErrorInfo {
   error: string;
+  errorCode?: string | null;
   operationType: OperationType;
   path: string | null;
   authInfo: {
-    userId?: string | null;
-    email?: string | null;
+    authenticated: boolean;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
+    hasTenantId?: boolean;
+    providerIds?: string[];
   };
+}
+
+const EMAIL_PATTERN = /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g;
+const USERS_PATH_PATTERN = /\b(users)\/[^/\s"'`]+/g;
+
+function extractErrorCode(error: unknown): string | null {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof (error as { code?: unknown }).code === 'string'
+  ) {
+    return (error as { code: string }).code;
+  }
+  return null;
+}
+
+function redactDiagnosticText(value: string, currentUid?: string | null): string {
+  let sanitized = value.replace(EMAIL_PATTERN, '[redacted-email]');
+  if (currentUid) {
+    sanitized = sanitized.split(currentUid).join('[redacted-uid]');
+  }
+  return sanitized.replace(USERS_PATH_PATTERN, '$1/[redacted-uid]');
+}
+
+function redactFirestorePath(path: string | null): string | null {
+  if (!path) return null;
+  return path.replace(USERS_PATH_PATTERN, '$1/[redacted-uid]');
 }
 
 export function buildFirestoreErrorInfo(
@@ -32,22 +57,25 @@ export function buildFirestoreErrorInfo(
   path: string | null
 ): FirestoreErrorInfo {
   const currentUser = getFirebaseAuthClient().auth?.currentUser ?? null;
+  const currentUid = currentUser?.uid ?? null;
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const redactedPath =
+    path && currentUid ? path.split(currentUid).join('[redacted-uid]') : path;
 
   return {
-    error: error instanceof Error ? error.message : String(error),
+    error: redactDiagnosticText(rawMessage, currentUid),
+    errorCode: extractErrorCode(error),
     operationType,
-    path,
+    path: redactedPath,
     authInfo: {
-      userId: currentUser?.uid ?? null,
-      email: currentUser?.email ?? null,
+      authenticated: Boolean(currentUser),
       emailVerified: currentUser?.emailVerified ?? null,
       isAnonymous: currentUser?.isAnonymous ?? null,
-      tenantId: currentUser?.tenantId ?? null,
-      providerInfo:
-        currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId ?? null,
-          email: provider.email ?? null,
-        })) ?? [],
+      hasTenantId: Boolean(currentUser?.tenantId),
+      providerIds:
+        currentUser?.providerData
+          ?.map((provider) => provider.providerId)
+          .filter((providerId): providerId is string => typeof providerId === 'string' && providerId.length > 0) ?? [],
     },
   };
 }
@@ -58,8 +86,12 @@ export function handleFirestoreError(
   path: string | null
 ): never {
   const errInfo = buildFirestoreErrorInfo(error, operationType, path);
-  console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const safeErrInfo: FirestoreErrorInfo = {
+    ...errInfo,
+    path: redactFirestorePath(errInfo.path),
+  };
+  console.error('Firestore Error:', JSON.stringify(safeErrInfo));
+  throw new Error(JSON.stringify(safeErrInfo));
 }
 
 export function toUserFriendlyFirestoreError(error: unknown): string {

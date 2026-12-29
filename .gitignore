@@ -8,4 +8,7 @@ coverage/
 !.env.example
 pipelines/.cache/
 pipelines/output/
-
+dev-dist/
+*.pem
+*.key
+*service-account*.json

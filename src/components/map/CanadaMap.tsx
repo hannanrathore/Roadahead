@@ -60,13 +60,23 @@ function createServiceDivIcon(
   });
 }
 
+function createTooltipTextNode(text: string): HTMLSpanElement {
+  const span = document.createElement('span');
+  span.textContent = text;
+  return span;
+}
+
 function createExitDivIcon(exit: HighwayExitNode): L.DivIcon {
   const label = exit.exitRef ? `Ex ${exit.exitRef}` : 'Exit';
+  const el = document.createElement('div');
+  el.style.cssText =
+    "padding:2px 6px;border-radius:6px;background:#065f46;color:#ffffff;border:1.5px solid #ffffff;box-shadow:0 2px 5px rgba(0,0,0,0.25);font-size:10px;font-weight:700;font-family:'JetBrains Mono',monospace;white-space:nowrap;text-align:center;";
+  el.textContent = label;
   return L.divIcon({
     className: 'roadahead-marker-icon',
     iconSize: [44, 20],
     iconAnchor: [22, 10],
-    html: `<div style="padding:2px 6px;border-radius:6px;background:#065f46;color:#ffffff;border:1.5px solid #ffffff;box-shadow:0 2px 5px rgba(0,0,0,0.25);font-size:10px;font-weight:700;font-family:'JetBrains Mono',monospace;white-space:nowrap;text-align:center;">${label}</div>`,
+    html: el,
   });
 }
 
@@ -210,13 +220,17 @@ export function CanadaMap({
     L.marker([activeRoute.origin.coordinates.lat, activeRoute.origin.coordinates.lng], {
       icon: createEndpointIcon('origin'),
     })
-      .bindTooltip(`Origin: ${activeRoute.origin.shortName}`, { direction: 'top' })
+      .bindTooltip(createTooltipTextNode(`Origin: ${activeRoute.origin.shortName}`), {
+        direction: 'top',
+      })
       .addTo(layer);
 
     L.marker([activeRoute.destination.coordinates.lat, activeRoute.destination.coordinates.lng], {
       icon: createEndpointIcon('destination'),
     })
-      .bindTooltip(`Destination: ${activeRoute.destination.shortName}`, { direction: 'top' })
+      .bindTooltip(createTooltipTextNode(`Destination: ${activeRoute.destination.shortName}`), {
+        direction: 'top',
+      })
       .addTo(layer);
 
     map.fitBounds(routeLine.getBounds(), { padding: [48, 48], animate: true });
@@ -275,7 +289,7 @@ export function CanadaMap({
       ]
         .filter(Boolean)
         .join(' · ');
-      marker.bindTooltip(label, { direction: 'top' });
+      marker.bindTooltip(createTooltipTextNode(label), { direction: 'top' });
       marker.addTo(layer);
     });
   }, [exits, showExits]);
@@ -312,7 +326,7 @@ export function CanadaMap({
         map?.panTo([loc.coordinates.lat, loc.coordinates.lng], { animate: true });
       });
 
-      marker.bindTooltip(loc.name, { direction: 'top', offset: [0, -10] });
+      marker.bindTooltip(createTooltipTextNode(loc.name), { direction: 'top', offset: [0, -10] });
       marker.addTo(layer);
 
       if (isSelected && map && lastFocusedLocationIdRef.current !== selectedLocationId) {

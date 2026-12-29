@@ -30,12 +30,26 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Validate workflow inputs
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        run: |
+          if ! [[ "${RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid run_id '${RUN_ID}'. Expected a numeric GitHub Actions run ID."
+            exit 1
+          fi
+          if [ -z "${ARTIFACT_NAME}" ] || ! [[ "${ARTIFACT_NAME}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid artifact_name '${ARTIFACT_NAME}'."
+            exit 1
+          fi
+
       - name: Download dataset artifact into temp directory
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.artifact_name }}
           run-id: ${{ inputs.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/roadahead-audit
 
       - name: Inspect actual schema (AB, BC, ON, QC)
