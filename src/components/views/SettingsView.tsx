@@ -119,24 +119,27 @@ export function SettingsView({
   };
 
   return (
-    <div className="flex-1 h-[calc(100dvh-4rem)] lg:h-dvh overflow-y-auto bg-slate-50 dark:bg-slate-950">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 space-y-6">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-              Settings & Data Sources
+    <div className="flex-1 h-[calc(100dvh-4rem)] lg:h-dvh overflow-y-auto bg-[var(--ra-canvas)]">
+      <div className="max-w-4xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-8 pb-12">
+        <header className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-[var(--ra-border)]">
+          <div className="space-y-2 max-w-xl">
+            <p className="text-xs font-medium text-[var(--ra-forest-text)] tracking-wide">
+              Preferences &amp; Data
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.1]">
+              Settings &amp; <span className="editorial-accent">Data Sources</span>
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Configure driving display, voice alerts, offline installation, and open data transparency.
+            <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+              Configure driving display, voice alerts, offline packs, and open data transparency.
             </p>
           </div>
           {onOpenHome && (
             <button
               type="button"
               onClick={onOpenHome}
-              className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 shrink-0"
+              className="min-h-[42px] px-4 rounded-lg border border-[var(--ra-border)] bg-[var(--ra-surface)] text-xs font-semibold text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] flex items-center gap-2 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)]"
             >
-              <Home className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+              <Home className="w-3.5 h-3.5 text-[var(--ra-forest-text)]" aria-hidden="true" />
               <span>Overview Page</span>
             </button>
           )}
@@ -146,24 +149,24 @@ export function SettingsView({
         <AccountSection />
 
         {/* Display & Units */}
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
-          <div className="p-4 flex items-center justify-between gap-4">
+        <section className="rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] divide-y divide-[var(--ra-border-soft)] overflow-hidden">
+          <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 Driving Display Mode
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Switch between high-contrast daylight and low-glare night driving.
+              <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5">
+                Switch between warm daylight clarity and low-glare night driving.
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--ra-sage)] border border-[var(--ra-border-soft)] shrink-0">
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ theme: 'light' })}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   settings.theme === 'light'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'bg-[var(--ra-surface)] text-[var(--ra-ink)] shadow-xs'
+                    : 'text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
                 }`}
               >
                 <Sun className="w-3.5 h-3.5" />
@@ -172,10 +175,10 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ theme: 'dark' })}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                   settings.theme === 'dark'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'bg-[var(--ra-surface)] text-[var(--ra-ink)] shadow-xs'
+                    : 'text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
                 }`}
               >
                 <Moon className="w-3.5 h-3.5" />
@@ -184,23 +187,23 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="p-4 flex items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 Distance Units
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5">
                 Canadian highway signage uses kilometres (km).
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--ra-sage)] border border-[var(--ra-border-soft)] shrink-0">
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ distanceUnit: 'km' })}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-mono font-semibold transition-colors ${
+                className={`min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg text-xs font-mono font-semibold transition-colors ${
                   settings.distanceUnit === 'km'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'bg-[var(--ra-surface)] text-[var(--ra-ink)] shadow-xs'
+                    : 'text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
                 }`}
               >
                 km
@@ -208,10 +211,10 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ distanceUnit: 'mi' })}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-mono font-semibold transition-colors ${
+                className={`min-h-[44px] sm:min-h-[40px] px-3.5 rounded-lg text-xs font-mono font-semibold transition-colors ${
                   settings.distanceUnit === 'mi'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'bg-[var(--ra-surface)] text-[var(--ra-ink)] shadow-xs'
+                    : 'text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
                 }`}
               >
                 mi
@@ -219,15 +222,15 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="p-4 flex items-center justify-between gap-4">
-            <div>
+          <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="max-w-md">
               <label
                 htmlFor="default-region-select"
-                className="text-sm font-semibold text-slate-900 dark:text-slate-100 block"
+                className="text-sm font-semibold text-[var(--ra-ink)] block"
               >
                 Default Province / Territory
               </label>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5">
                 Optional regional preference. Startup always opens on Canada Overview until you select a region or scan an area.
               </p>
             </div>
@@ -241,7 +244,7 @@ export function SettingsView({
                     : null,
                 })
               }
-              className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-slate-100"
+              className="min-h-[42px] px-3 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface-soft)] text-xs font-semibold text-[var(--ra-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--ra-forest)]"
             >
               <option value="">Canada (National Overview)</option>
               {CANADIAN_REGIONS.map((r) => (
@@ -256,20 +259,20 @@ export function SettingsView({
         {/* Live Journey & Voice Alert Preferences */}
         <section
           aria-labelledby="journey-settings-heading"
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800"
+          className="rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] divide-y divide-[var(--ra-border-soft)] overflow-hidden"
         >
-          <div className="p-4 flex items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <Volume2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                <Volume2 className="w-4 h-4 text-[var(--ra-forest-text)]" />
                 <h2
                   id="journey-settings-heading"
-                  className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+                  className="text-sm font-semibold text-[var(--ra-ink)]"
                 >
                   Spoken Stop Guidance
                 </h2>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--ra-ink-muted)]">
                 {journeyState.voiceSupported
                   ? 'Announces approaching highway services in foreground journeys. Visual banners always display.'
                   : 'Browser speech synthesis is unavailable on this device; visual alerts remain active.'}
@@ -284,10 +287,10 @@ export function SettingsView({
                   voiceEnabled: !journeyState.settings.voiceEnabled,
                 })
               }
-              className={`w-12 h-7 rounded-full transition-colors p-0.5 shrink-0 ${
+              className={`w-12 h-7 rounded-full transition-colors p-0.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ra-forest)] ${
                 journeyState.settings.voiceEnabled
-                  ? 'bg-emerald-600'
-                  : 'bg-slate-300 dark:bg-slate-700'
+                  ? 'bg-[var(--ra-forest)]'
+                  : 'bg-[var(--ra-border)]'
               }`}
             >
               <span
@@ -300,12 +303,12 @@ export function SettingsView({
             </button>
           </div>
 
-          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 Upcoming Stop Alert Lead Distance
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5">
                 Trigger stop alerts when an eligible highway service is within this distance ahead.
               </p>
             </div>
@@ -323,10 +326,10 @@ export function SettingsView({
                     onClick={() =>
                       liveJourneyService.updateSettings({ alertDistanceKm: km })
                     }
-                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono font-semibold border transition-colors ${
+                    className={`min-h-[38px] px-3 rounded-lg text-xs font-mono tabular-nums font-semibold border transition-colors ${
                       selected
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        ? 'bg-[var(--ra-forest)] border-[var(--ra-forest)] text-white'
+                        : 'bg-[var(--ra-surface-soft)] border-[var(--ra-border)] text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)] hover:bg-[var(--ra-sage)]'
                     }`}
                   >
                     {label}
@@ -336,10 +339,10 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="p-4 space-y-2.5">
+          <div className="p-4 sm:p-5 space-y-2.5">
             <div className="flex items-center gap-2">
-              <Bell className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <Bell className="w-4 h-4 text-[var(--ra-ink-subtle)]" />
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 Alert Service Categories
               </p>
             </div>
@@ -353,10 +356,10 @@ export function SettingsView({
                     type="button"
                     onClick={() => handleToggleAlertCategory(cat)}
                     aria-pressed={enabled}
-                    className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold border transition-colors ${
+                    className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold border transition-colors ${
                       enabled
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200'
-                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                        ? 'bg-[var(--ra-forest-soft)] border-[var(--ra-forest)]/40 text-[var(--ra-forest-text)]'
+                        : 'bg-[var(--ra-surface-soft)] border-[var(--ra-border)] text-[var(--ra-ink-muted)] hover:bg-[var(--ra-sage)]'
                     }`}
                   >
                     {CATEGORY_LABELS[cat]}
@@ -368,13 +371,13 @@ export function SettingsView({
         </section>
 
         {/* Map & Data Transparency */}
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
-          <div className="p-4 flex items-center justify-between gap-4">
+        <section className="rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] divide-y divide-[var(--ra-border-soft)] overflow-hidden">
+          <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 Show Highway Exits on Map
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5">
                 Displays tagged OpenStreetMap motorway junctions along corridors.
               </p>
             </div>
@@ -385,10 +388,10 @@ export function SettingsView({
               onClick={() =>
                 onUpdateSettings({ showExitsOnMap: !settings.showExitsOnMap })
               }
-              className={`w-12 h-7 rounded-full transition-colors p-0.5 shrink-0 ${
+              className={`w-12 h-7 rounded-full transition-colors p-0.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ra-forest)] ${
                 settings.showExitsOnMap
-                  ? 'bg-emerald-600'
-                  : 'bg-slate-300 dark:bg-slate-700'
+                  ? 'bg-[var(--ra-forest)]'
+                  : 'bg-[var(--ra-border)]'
               }`}
             >
               <span
@@ -399,12 +402,12 @@ export function SettingsView({
             </button>
           </div>
 
-          <div className="p-4 flex items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 Include Sample UI Preview Data
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5">
                 Adds clearly flagged, unverified sample stops for interface preview when offline.
               </p>
             </div>
@@ -417,10 +420,10 @@ export function SettingsView({
                   includeSamplePreview: !settings.includeSamplePreview,
                 })
               }
-              className={`w-12 h-7 rounded-full transition-colors p-0.5 shrink-0 ${
+              className={`w-12 h-7 rounded-full transition-colors p-0.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ra-amber)] ${
                 settings.includeSamplePreview
-                  ? 'bg-amber-600'
-                  : 'bg-slate-300 dark:bg-slate-700'
+                  ? 'bg-[var(--ra-amber)]'
+                  : 'bg-[var(--ra-border)]'
               }`}
             >
               <span
@@ -433,12 +436,12 @@ export function SettingsView({
             </button>
           </div>
 
-          <div className="p-4 flex items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 Current Location Access
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5">
                 {userLocation.status === 'granted' && userLocation.coordinates
                   ? userLocation.isOutsideCanada
                     ? `Active outside Canada (${userLocation.coordinates.lat.toFixed(4)}, ${userLocation.coordinates.lng.toFixed(4)})`
@@ -449,9 +452,9 @@ export function SettingsView({
             <button
               type="button"
               onClick={onRequestUserLocation}
-              className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 shrink-0"
+              className="min-h-[40px] px-3.5 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface-soft)] text-xs font-semibold text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] flex items-center gap-1.5 shrink-0 transition-colors"
             >
-              <LocateFixed className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <LocateFixed className="w-4 h-4 text-[var(--ra-forest-text)]" />
               <span>
                 {userLocation.status === 'granted'
                   ? 'Refresh GPS'
@@ -464,22 +467,22 @@ export function SettingsView({
         {/* Beta PWA Installation & Mobile Lifecycle Limits */}
         <section
           aria-labelledby="pwa-beta-heading"
-          className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+          className="rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] p-4 sm:p-5 space-y-3.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                <Smartphone className="w-4 h-4 text-[var(--ra-forest-text)]" />
                 <h2
                   id="pwa-beta-heading"
-                  className="text-sm font-bold text-slate-900 dark:text-slate-100"
+                  className="text-sm font-semibold text-[var(--ra-ink)]"
                 >
                   Home Screen Installation &amp; Beta Readiness
                 </h2>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--ra-ink-muted)]">
                 Network status:{' '}
-                <strong className="text-slate-800 dark:text-slate-200">
+                <strong className="text-[var(--ra-ink)]">
                   {isOnline ? 'Online' : 'Offline'}
                 </strong>{' '}
                 · Install RoadAhead as a Home Screen PWA for app-shell offline restarts.
@@ -488,42 +491,42 @@ export function SettingsView({
             <PWAInstallButton showFallbackStatus />
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-            <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-              <Info className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <div className="p-3.5 rounded-xl bg-[var(--ra-sage)]/70 border border-[var(--ra-border-soft)] space-y-1.5 text-[11px] text-[var(--ra-ink-muted)] leading-relaxed">
+            <p className="font-semibold text-[var(--ra-ink)] flex items-center gap-1.5">
+              <Info className="w-3.5 h-3.5 text-[var(--ra-amber)] shrink-0" />
               <span>Important Mobile Web / PWA Beta Limitations</span>
             </p>
             <ul className="list-disc pl-4 space-y-1">
               <li>
-                <strong>Foreground GPS only:</strong> Web browsers suspend GPS updates if your screen locks, you switch apps, or you swipe RoadAhead closed. Keep the app open in foreground while driving (Wake Lock keeps the screen awake when supported).
+                <strong className="text-[var(--ra-ink)]">Foreground GPS only:</strong> Web browsers suspend GPS updates if your screen locks, you switch apps, or you swipe RoadAhead closed. Keep the app open in foreground while driving (Wake Lock keeps the screen awake when supported).
               </li>
               <li>
-                <strong>Voice audio on iOS &amp; Android:</strong> Safari/Chrome media volume and autoplay rules require tapping &quot;Start Live Journey&quot; directly. Visual stop banners still appear if speech is muted or unsupported.
+                <strong className="text-[var(--ra-ink)]">Voice audio on iOS &amp; Android:</strong> Safari/Chrome media volume and autoplay rules require tapping &quot;Start Live Journey&quot; directly. Visual stop banners still appear if speech is muted or unsupported.
               </li>
               <li>
-                <strong>Offline scope:</strong> Downloaded provincial packs, saved stops/routes, and previously calculated routes persist locally across restarts. Uncached OSRM routes, Nominatim search, and unvisited map tiles require connectivity.
+                <strong className="text-[var(--ra-ink)]">Offline scope:</strong> Downloaded provincial packs, saved stops/routes, and previously calculated routes persist locally across restarts. Uncached OSRM routes, Nominatim search, and unvisited map tiles require connectivity.
               </li>
             </ul>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-[var(--ra-ink-muted)]">
               Found an issue during beta testing? Copy non-personal diagnostic info for your report.
             </span>
             <button
               type="button"
               onClick={() => void handleCopyDiagnosticSummary()}
               data-testid="copy-beta-diagnostics-btn"
-              className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 shrink-0"
+              className="min-h-[38px] px-3.5 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface-soft)] text-xs font-semibold text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] flex items-center gap-1.5 shrink-0 transition-colors"
             >
               {copiedDiag ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <Check className="w-3.5 h-3.5 text-[var(--ra-forest-text)]" />
                   <span>Copied Diagnostics</span>
                 </>
               ) : (
                 <>
-                  <ClipboardCopy className="w-3.5 h-3.5 text-slate-500" />
+                  <ClipboardCopy className="w-3.5 h-3.5 text-[var(--ra-ink-subtle)]" />
                   <span>Copy Beta Diagnostics</span>
                 </>
               )}
@@ -535,32 +538,32 @@ export function SettingsView({
         <RegionalDatasetsSection onDatasetChanged={onDatasetChanged} />
 
         {/* Open Data Attribution & Scalability */}
-        <section className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Open Data Sources & Verification Policy
+        <section className="p-4 sm:p-5 rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] space-y-2 text-xs text-[var(--ra-ink-muted)] leading-relaxed">
+          <h2 className="text-sm font-semibold text-[var(--ra-ink)]">
+            Open Data Sources &amp; Verification Policy
           </h2>
           <p>
             Map tiles, place search, highway routing, regional snapshot packs, and live service
             locations are powered by{' '}
-            <strong className="text-slate-800 dark:text-slate-200">OpenStreetMap</strong>{' '}
+            <strong className="text-[var(--ra-ink)]">OpenStreetMap</strong>{' '}
             (<span className="font-medium">© OpenStreetMap contributors</span>, licensed under{' '}
             <a
               href="https://opendatacommons.org/licenses/odbl/1-0/"
               target="_blank"
               rel="noreferrer"
-              className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+              className="font-medium text-[var(--ra-forest-text)] underline underline-offset-2 hover:opacity-80"
             >
               ODbL 1.0
             </a>
             ),{' '}
-            <strong className="text-slate-800 dark:text-slate-200">Nominatim</strong>,{' '}
-            <strong className="text-slate-800 dark:text-slate-200">OSRM</strong>, and{' '}
-            <strong className="text-slate-800 dark:text-slate-200">Overpass API</strong>.
+            <strong className="text-[var(--ra-ink)]">Nominatim</strong>,{' '}
+            <strong className="text-[var(--ra-ink)]">OSRM</strong>, and{' '}
+            <strong className="text-[var(--ra-ink)]">Overpass API</strong>.
           </p>
           <p>
             RoadAhead never invents missing amenities or exit numbers. Any attribute not tagged in
             the OpenStreetMap record is explicitly labeled{' '}
-            <span className="font-semibold text-slate-800 dark:text-slate-200">Unavailable</span>,
+            <span className="font-semibold text-[var(--ra-ink)]">Unavailable</span>,
             and optional UI preview samples remain strictly separated from OpenStreetMap-derived
             datasets. The provider layer is structured to plug in Natural Resources Canada National
             Road Network (NRN) datasets and provincial/territorial 511 feeds.

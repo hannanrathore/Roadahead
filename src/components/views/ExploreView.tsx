@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  ArrowRight,
   Columns2,
   Compass,
   Database,
@@ -325,7 +326,12 @@ export function ExploreView({
   );
 
   const featuredCorridors = useMemo(() => {
-    const wanted = ['calgary-banff', 'vancouver-kamloops', 'toronto-ottawa', 'halifax-moncton'];
+    const wanted = [
+      'ab-calgary-banff',
+      'bc-vancouver-kamloops',
+      'qc-montreal-quebec',
+      'ns-nb-halifax-moncton',
+    ];
     const byId = new Map(PAN_CANADIAN_CORRIDOR_PRESETS.map((p) => [p.id, p]));
     const picked = wanted
       .map((id) => byId.get(id))
@@ -406,16 +412,16 @@ export function ExploreView({
     <div className="space-y-5 pb-24 lg:pb-10">
       {/* Compact active dataset / source bar */}
       {(hasActiveAreaQuery || region || activeRoute) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-[var(--ra-border)]">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-[var(--ra-ink)] truncate">
               {activeRoute
                 ? `${activeRoute.origin.shortName} → ${activeRoute.destination.shortName}`
                 : region
                 ? region.name
                 : scanAreaLabel || 'Selected Area'}
               {!isLoadingServices && locations.length > 0 && (
-                <span className="ml-2 text-sm font-mono tabular-nums font-normal text-slate-500 dark:text-slate-400">
+                <span className="ml-2 font-sans text-sm font-mono tabular-nums font-normal text-[var(--ra-ink-muted)]">
                   {filteredLocations.length.toLocaleString()}
                   {filteredLocations.length !== locations.length
                     ? ` of ${locations.length.toLocaleString()}`
@@ -424,13 +430,13 @@ export function ExploreView({
                 </span>
               )}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-xs text-[var(--ra-ink-muted)] mt-0.5 truncate">
               {dataFromCache
-                ? `Cached · OpenStreetMap${formattedCachedTime ? ` (${formattedCachedTime})` : ''} · may not be current`
+                ? `Cached OpenStreetMap data${formattedCachedTime ? ` (${formattedCachedTime})` : ''} · may not be current`
                 : dataSourceKind === 'regional_pack'
-                ? `OSM-derived snapshot${dataSnapshotDate ? ` · ${dataSnapshotDate}` : ''} · not independently verified`
+                ? `Offline OSM snapshot${dataSnapshotDate ? ` · ${dataSnapshotDate}` : ''} · community-maintained`
                 : dataSourceKind === 'live_overpass'
-                ? 'OSM-derived · Live Overpass query · not independently verified'
+                ? 'Live OpenStreetMap query · community-maintained'
                 : region
                 ? `Primary highways: ${region.primaryHighways.slice(0, 4).join(', ')}`
                 : 'OpenStreetMap (ODbL 1.0)'}
@@ -443,7 +449,7 @@ export function ExploreView({
                 type="button"
                 onClick={onRefreshLive}
                 disabled={isLoadingServices}
-                className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="min-h-[38px] px-3 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface)] text-xs font-medium text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingServices ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
@@ -455,7 +461,7 @@ export function ExploreView({
                 handleClearFilters();
                 onResetCanadaView();
               }}
-              className="min-h-[38px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+              className="min-h-[38px] px-3 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface)] text-xs font-medium text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] inline-flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>All Canada</span>
@@ -466,16 +472,16 @@ export function ExploreView({
 
       {/* Optional missing offline pack banner */}
       {!isLoadingServices && downloadableMissingPacks.length > 0 && (
-        <div className="p-3.5 rounded-2xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl border border-[var(--ra-teal)]/30 bg-[var(--ra-teal-soft)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <Database className="w-4 h-4 text-indigo-700 dark:text-indigo-400 shrink-0 mt-0.5" />
+            <Database className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 mt-0.5" />
             <div className="min-w-0 text-xs">
-              <p className="font-semibold text-indigo-950 dark:text-indigo-100">
+              <p className="font-semibold text-[var(--ra-ink)]">
                 Offline pack available for{' '}
                 {downloadableMissingPacks.map((p) => p.regionName).join(', ')}
               </p>
-              <p className="text-indigo-900/80 dark:text-indigo-200/80 mt-0.5">
-                Download once to browse every mapped stop instantly with no GPS or live server wait.
+              <p className="text-[var(--ra-ink-muted)] mt-0.5">
+                Download once to browse mapped stops instantly without waiting on live servers.
               </p>
             </div>
           </div>
@@ -484,7 +490,7 @@ export function ExploreView({
               type="button"
               onClick={() => onDownloadRegionPack(downloadableMissingPacks[0].regionCode)}
               disabled={Boolean(packInstallProgress)}
-              className="min-h-[40px] px-3.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               {packInstallProgress?.regionCode === downloadableMissingPacks[0].regionCode ? (
                 <>
@@ -518,12 +524,12 @@ export function ExploreView({
 
       {/* Loading State */}
       {isLoadingServices && (
-        <div className="py-16 px-4 text-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <Loader2 className="w-6 h-6 text-emerald-700 dark:text-emerald-400 animate-spin mx-auto mb-3" />
-          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <div className="py-16 px-4 text-center rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)]">
+          <Loader2 className="w-6 h-6 text-[var(--ra-forest-text)] animate-spin mx-auto mb-3" />
+          <p className="text-sm font-semibold text-[var(--ra-ink)]">
             Loading places in {scanAreaLabel || region?.name || 'Canada'}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+          <p className="text-xs text-[var(--ra-ink-muted)] mt-1 max-w-sm mx-auto">
             {scanProgress?.message || 'Querying OpenStreetMap discovery data...'}
           </p>
         </div>
@@ -531,13 +537,13 @@ export function ExploreView({
 
       {/* Error State */}
       {!isLoadingServices && servicesError && locations.length === 0 && (
-        <div className="py-10 px-5 text-center rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/25 space-y-3">
-          <AlertCircle className="w-6 h-6 text-amber-700 dark:text-amber-400 mx-auto" />
+        <div className="py-10 px-5 text-center rounded-2xl border border-[var(--ra-amber)]/35 bg-[var(--ra-amber-soft)] space-y-3">
+          <AlertCircle className="w-6 h-6 text-[var(--ra-amber)] mx-auto" />
           <div className="space-y-1">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <p className="text-sm font-semibold text-[var(--ra-ink)]">
               Unable to load places for this area
             </p>
-            <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+            <p className="text-xs text-[var(--ra-ink-muted)] max-w-md mx-auto">
               {servicesError}
             </p>
           </div>
@@ -545,7 +551,7 @@ export function ExploreView({
             <button
               type="button"
               onClick={onRetryLoadServices}
-              className="min-h-[40px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+              className="min-h-[40px] px-4 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold transition-colors"
             >
               Retry Query
             </button>
@@ -553,9 +559,9 @@ export function ExploreView({
               <button
                 type="button"
                 onClick={onZoomInAndScan}
-                className="min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                className="min-h-[40px] px-4 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface)] text-xs font-semibold text-[var(--ra-ink)]"
               >
-                Zoom In & Scan
+                Zoom In &amp; Scan
               </button>
             )}
           </div>
@@ -564,16 +570,16 @@ export function ExploreView({
 
       {/* Zoom-in / hub chooser when selecting a large province without installed pack */}
       {!isLoadingServices && zoomRequiredMessage && locations.length === 0 && (
-        <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+        <div className="p-6 rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] space-y-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[var(--ra-forest-soft)] text-[var(--ra-forest-text)] flex items-center justify-center shrink-0">
               <ZoomIn className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-[var(--ra-ink)]">
                 Choose a starting point in {region?.name || 'this region'}
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs text-[var(--ra-ink-muted)] leading-relaxed">
                 {zoomRequiredMessage}
               </p>
             </div>
@@ -583,7 +589,7 @@ export function ExploreView({
             <button
               type="button"
               onClick={onZoomInAndScan}
-              className="min-h-[42px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[42px] px-4 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <ZoomIn className="w-3.5 h-3.5" />
               <span>Scan Map Center</span>
@@ -594,7 +600,7 @@ export function ExploreView({
                 key={hub}
                 type="button"
                 onClick={() => onQuickSelectHub(hub, region.code)}
-                className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                className="min-h-[42px] px-3.5 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface-soft)] hover:bg-[var(--ra-sage)] text-xs font-semibold text-[var(--ra-ink)] transition-colors"
               >
                 {hub}
               </button>
@@ -609,13 +615,13 @@ export function ExploreView({
         !zoomRequiredMessage &&
         !isIdleCanada &&
         locations.length === 0 && (
-          <div className="py-12 px-5 text-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-            <Compass className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
+          <div className="py-12 px-5 text-center rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] space-y-3">
+            <Compass className="w-6 h-6 text-[var(--ra-ink-subtle)] mx-auto" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 No mapped places found in this area
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto leading-relaxed">
+              <p className="text-xs text-[var(--ra-ink-muted)] max-w-sm mx-auto leading-relaxed">
                 OpenStreetMap may have sparse coverage here. Try zooming out and scanning a wider
                 area, refreshing live data, or picking a nearby Canadian hub.
               </p>
@@ -624,7 +630,7 @@ export function ExploreView({
               <button
                 type="button"
                 onClick={onRefreshLive}
-                className="min-h-[40px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                className="min-h-[40px] px-4 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold transition-colors"
               >
                 Refresh Live Query
               </button>
@@ -634,7 +640,7 @@ export function ExploreView({
                   handleClearFilters();
                   onResetCanadaView();
                 }}
-                className="min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                className="min-h-[40px] px-4 rounded-xl border border-[var(--ra-border)] text-xs font-semibold text-[var(--ra-ink)] hover:bg-[var(--ra-sage)]"
               >
                 Browse All Canada
               </button>
@@ -642,21 +648,68 @@ export function ExploreView({
           </div>
         )}
 
-      {/* Idle Canada Discovery Landing (works immediately with NO GPS and NO route!) */}
+      {/* Idle Canada Discovery Home (works immediately with NO GPS and NO route) */}
       {isIdleCanada && (
-        <div className="space-y-7">
+        <div className="space-y-10 pt-1 pb-4">
+          {/* Editorial Travel Banner */}
+          <div className="relative rounded-2xl overflow-hidden bg-[#0B1224] min-h-[220px] sm:min-h-[260px] flex items-end">
+            <img
+              src="/src/assets/images/hero_canadian_highway_1797651142261.jpg"
+              alt="Canadian divided highway curving through pine forests toward snow-dusted mountains"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[#070C18]/92 via-[#0B1224]/55 to-[#0B1224]/20"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-[#070C18]/80 via-[#0B1224]/30 to-transparent"
+            />
+            <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col md:flex-row md:items-end justify-between gap-5">
+              <div className="space-y-2 max-w-xl">
+                <p className="text-xs font-medium text-[#BFDBFE] tracking-wide">
+                  Canadian road-trip discovery
+                </p>
+                <h2
+                  className="font-display text-2xl sm:text-4xl font-medium text-white leading-[1.08]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Find somewhere worth{' '}
+                  <span className="font-display italic font-normal text-[#60A5FA]">
+                    stopping
+                  </span>{' '}
+                  across Canada
+                </h2>
+                <p className="text-sm text-[#E2E8F0] leading-relaxed">
+                  Explore by province or territory, launch a classic highway corridor, or jump
+                  straight to any town or park.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenRoutePlanner}
+                className="w-full sm:w-auto min-h-[46px] px-5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
+              >
+                <Route className="w-4 h-4" aria-hidden="true" />
+                <span>Plan a Route</span>
+              </button>
+            </div>
+          </div>
+
           {installedRegions.length > 0 && (
             <section aria-label="Installed offline regions" className="space-y-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Ready to explore offline
-                </h2>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Installed in this browser
+              <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[var(--ra-border)]">
+                <h3 className="text-sm font-semibold text-[var(--ra-ink)]">
+                  Ready offline on this device
+                </h3>
+                <span className="text-xs text-[var(--ra-ink-subtle)]">
+                  Installed regional packs
                 </span>
               </div>
               <div
-                className={`grid gap-3 ${
+                className={`grid gap-x-8 gap-y-2 divide-y sm:divide-y-0 divide-[var(--ra-border-soft)] ${
                   desktopMode === 'cards'
                     ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                     : 'grid-cols-1 sm:grid-cols-2'
@@ -670,20 +723,19 @@ export function ExploreView({
                       key={item.regionCode}
                       type="button"
                       onClick={() => onSelectRegion(meta)}
-                      className="text-left p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/25 hover:border-emerald-500 transition-colors space-y-1.5"
+                      className="text-left py-3 sm:py-3.5 sm:border-b border-[var(--ra-border-soft)] flex items-center justify-between gap-3 group hover:opacity-90 transition-opacity"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="min-w-0">
+                        <span className="text-sm font-semibold text-[var(--ra-ink)] group-hover:text-[var(--ra-forest-text)] transition-colors block truncate">
                           {meta.name}
                         </span>
-                        <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400">
-                          {meta.code}
+                        <span className="text-xs text-[var(--ra-ink-muted)] font-mono tabular-nums">
+                          {item.installed.recordCount.toLocaleString()} mapped services
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
-                        {item.installed.recordCount.toLocaleString()} mapped places
-                        {item.installed.snapshotDate ? ` · ${item.installed.snapshotDate}` : ''}
-                      </p>
+                      <span className="text-xs font-mono font-semibold text-[var(--ra-forest-text)] shrink-0">
+                        {meta.code} →
+                      </span>
                     </button>
                   );
                 })}
@@ -691,23 +743,23 @@ export function ExploreView({
             </section>
           )}
 
-          {/* Featured Canadian Corridors */}
-          <section aria-label="Featured Canadian corridors" className="space-y-3">
+          {/* Featured Canadian Corridors (clean editorial top-rule columns) */}
+          <section aria-label="Featured Canadian corridors" className="space-y-4">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Featured routes to explore
-              </h2>
+              <h3 className="font-display text-xl sm:text-2xl font-medium text-[var(--ra-ink)]">
+                Classic highway corridors
+              </h3>
               <button
                 type="button"
                 onClick={onOpenRoutePlanner}
-                className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-[var(--ra-forest-text)] hover:underline inline-flex items-center gap-1 shrink-0"
               >
-                <Route className="w-3.5 h-3.5" />
-                <span>Plan custom route</span>
+                <span>Custom route</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
             <div
-              className={`grid gap-3 ${
+              className={`grid gap-x-6 gap-y-6 ${
                 desktopMode === 'cards'
                   ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
                   : 'grid-cols-1 sm:grid-cols-2'
@@ -718,15 +770,15 @@ export function ExploreView({
                   key={preset.id}
                   type="button"
                   onClick={() => onLaunchCorridor(preset)}
-                  className="text-left p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-emerald-500 dark:hover:border-emerald-600 transition-colors space-y-1.5"
+                  className="text-left pt-4 border-t border-[var(--ra-border)] hover:border-[var(--ra-forest)] transition-colors space-y-1.5 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)] rounded-sm"
                 >
-                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <p className="text-[11px] font-mono font-semibold text-[var(--ra-forest-text)]">
                     {preset.highwayLabel} · {preset.provinceLabel}
                   </p>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    {preset.originName} to {preset.destinationName}
+                  <p className="font-display text-lg font-medium text-[var(--ra-ink)] group-hover:text-[var(--ra-forest-text)] transition-colors leading-snug">
+                    {preset.originName} → {preset.destinationName}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[var(--ra-ink-muted)] leading-relaxed">
                     {preset.title}
                   </p>
                 </button>
@@ -734,117 +786,116 @@ export function ExploreView({
             </div>
           </section>
 
-          {/* Provinces & Territories Discovery Grid */}
-          <section aria-label="Explore by province and territory" className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Explore by province &amp; territory
+          {/* Provinces & Territories Editorial Index (no nested boxed pills) */}
+          <section aria-label="Explore by province and territory" className="space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-[var(--ra-border)]">
+              <h3 className="font-display text-xl sm:text-2xl font-medium text-[var(--ra-ink)]">
+                Browse by province &amp; territory
                 {searchQuery.trim() && (
-                  <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                  <span className="ml-2 font-sans text-xs font-normal text-[var(--ra-ink-muted)]">
                     ({filteredIdleRegions.length} matching)
                   </span>
                 )}
-              </h2>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              </h3>
+              <span className="text-xs text-[var(--ra-ink-subtle)]">
                 No GPS or route required
               </span>
             </div>
+
             {filteredIdleRegions.length === 0 ? (
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-2.5">
-                <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+              <div className="py-10 text-center space-y-3">
+                <p className="font-display text-lg font-medium text-[var(--ra-ink)]">
                   No province or hub matches &ldquo;{searchQuery.trim()}&rdquo;
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Tap <strong>Find Place</strong> to search any town, park, or landmark across Canada.
+                <p className="text-xs text-[var(--ra-ink-muted)]">
+                  Tap <strong>Find Place</strong> above to search any town, park, or landmark across Canada.
                 </p>
                 <button
                   type="button"
                   onClick={() => void handleSearchPlacesAcrossCanada()}
-                  className="min-h-[38px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                  className="min-h-[42px] px-5 rounded-lg bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold transition-colors"
                 >
                   Find &ldquo;{searchQuery.trim()}&rdquo; in Canada
                 </button>
               </div>
             ) : (
-            <div
-              className={`grid gap-3 ${
-                desktopMode === 'cards'
-                  ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
-                  : 'grid-cols-1 sm:grid-cols-2'
-              }`}
-            >
-              {filteredIdleRegions.map((item) => {
-                const managed = managedByCode.get(item.code);
-                const isInstalled = managed?.installed.installStatus === 'installed';
-                const packSize = formatPackSize(managed?.remoteEntry?.byteSize);
-                const recordCount = isInstalled
-                  ? managed?.installed.recordCount
-                  : managed?.remoteEntry?.recordCount;
+              <div className="divide-y divide-[var(--ra-border-soft)]">
+                {filteredIdleRegions.map((item) => {
+                  const managed = managedByCode.get(item.code);
+                  const isInstalled = managed?.installed.installStatus === 'installed';
+                  const packSize = formatPackSize(managed?.remoteEntry?.byteSize);
+                  const recordCount = isInstalled
+                    ? managed?.installed.recordCount
+                    : managed?.remoteEntry?.recordCount;
 
-                return (
-                  <div
-                    key={item.code}
-                    className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col gap-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelectRegion(item)}
-                        className="text-left group min-w-0"
-                      >
-                        <h3 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
-                          {item.name}
-                        </h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {item.type} · Capital: {item.capital}
-                          {recordCount ? ` · ${recordCount.toLocaleString()} places` : ''}
-                        </p>
-                      </button>
-                      <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-                        {item.code}
-                      </span>
-                    </div>
+                  return (
+                    <div
+                      key={item.code}
+                      className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onSelectRegion(item)}
+                            className="font-display text-lg font-medium text-[var(--ra-ink)] hover:text-[var(--ra-forest-text)] transition-colors text-left"
+                          >
+                            {item.name}
+                          </button>
+                          <span className="text-xs font-mono text-[var(--ra-ink-subtle)]">
+                            {item.code}
+                          </span>
+                          <span className="text-xs text-[var(--ra-ink-muted)]">
+                            · {recordCount ? `${recordCount.toLocaleString()} places` : item.type}
+                          </span>
+                          <span
+                            className={`text-xs ${
+                              isInstalled
+                                ? 'font-medium text-[var(--ra-forest-text)]'
+                                : 'text-[var(--ra-ink-subtle)]'
+                            }`}
+                          >
+                            ·{' '}
+                            {isInstalled
+                              ? 'Offline ready'
+                              : managed?.availableForDownload
+                              ? `Pack${packSize ? ` ${packSize}` : ''}`
+                              : 'Online OSM'}
+                          </span>
+                        </div>
 
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.majorHubs.slice(0, 3).map((hub) => (
-                        <button
-                          key={hub}
-                          type="button"
-                          onClick={() => onQuickSelectHub(hub, item.code)}
-                          className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 hover:border-emerald-300 dark:hover:border-emerald-700 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors"
-                        >
-                          {hub}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="mt-auto pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
-                      <span
-                        className={
-                          isInstalled
-                            ? 'font-medium text-emerald-700 dark:text-emerald-400'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }
-                      >
-                        {isInstalled
-                          ? 'Offline pack ready'
-                          : managed?.availableForDownload
-                          ? `Pack available${packSize ? ` · ${packSize}` : ''}`
-                          : 'Live OpenStreetMap'}
-                      </span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--ra-ink-muted)]">
+                          {item.majorHubs.slice(0, 3).map((hub, idx) => (
+                            <span key={hub} className="inline-flex items-center gap-2">
+                              {idx > 0 && (
+                                <span aria-hidden="true" className="text-[var(--ra-ink-subtle)]">
+                                  ·
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onQuickSelectHub(hub, item.code)}
+                                className="hover:text-[var(--ra-forest-text)] hover:underline underline-offset-4 transition-colors"
+                              >
+                                {hub}
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
 
                       <button
                         type="button"
                         onClick={() => onSelectRegion(item)}
-                        className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+                        className="self-start sm:self-center text-xs font-semibold text-[var(--ra-forest-text)] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-h-[36px]"
                       >
-                        Explore
+                        <span>Explore</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
             )}
           </section>
         </div>
@@ -854,11 +905,11 @@ export function ExploreView({
       {!isLoadingServices && locations.length > 0 && (
         <>
           {filteredLocations.length === 0 ? (
-            <div className="py-12 px-5 text-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <div className="py-12 px-5 text-center rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] space-y-3">
+              <p className="text-sm font-semibold text-[var(--ra-ink)]">
                 No places match your current filters
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+              <p className="text-xs text-[var(--ra-ink-muted)] max-w-md mx-auto leading-relaxed">
                 {activeFilterCount > 0
                   ? 'Only records with explicit OpenStreetMap tags match Free, Public access, Open 24/7, or Wheelchair accessible filters — unknown values are never assumed.'
                   : 'Try clearing a category or search term, or search for a Canadian town or park above.'}
@@ -867,7 +918,7 @@ export function ExploreView({
                 <button
                   type="button"
                   onClick={handleClearFilters}
-                  className="min-h-[40px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                  className="min-h-[40px] px-4 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold transition-colors"
                 >
                   Clear Filters
                 </button>
@@ -898,7 +949,7 @@ export function ExploreView({
               </div>
 
               {filteredLocations.length > visibleCount && (
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--ra-ink-muted)]">
                   <span className="font-mono tabular-nums">
                     Showing {visibleCount.toLocaleString()} of{' '}
                     {filteredLocations.length.toLocaleString()} places
@@ -906,7 +957,7 @@ export function ExploreView({
                   <button
                     type="button"
                     onClick={() => setVisibleCount((c) => c + INITIAL_VISIBLE_CARDS)}
-                    className="min-h-[42px] px-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-slate-800 dark:text-slate-100"
+                    className="min-h-[42px] px-5 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface)] hover:bg-[var(--ra-sage)] font-semibold text-[var(--ra-ink)] transition-colors"
                   >
                     Show {Math.min(INITIAL_VISIBLE_CARDS, filteredLocations.length - visibleCount)} more
                   </button>
@@ -920,20 +971,20 @@ export function ExploreView({
   );
 
   return (
-    <div className="w-full h-[calc(100dvh-4rem)] lg:h-dvh flex flex-col bg-slate-50 dark:bg-slate-950 overflow-hidden">
+    <div className="w-full h-[calc(100dvh-4rem)] lg:h-dvh flex flex-col bg-[var(--ra-canvas)] overflow-hidden">
       {/* Top Discovery Header */}
-      <header className="shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 pt-3.5 pb-3 space-y-3 z-20">
+      <header className="shrink-0 bg-[var(--ra-surface)] border-b border-[var(--ra-border)] px-4 sm:px-6 pt-3.5 pb-3 space-y-3 z-20">
         <div className="flex flex-col lg:flex-row lg:items-center gap-3">
           <div className="flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-[var(--ra-forest)] text-white flex items-center justify-center shrink-0">
                 <Compass className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight truncate">
-                  Explore Canada
+                <h1 className="font-display text-lg font-semibold tracking-tight text-[var(--ra-ink)] leading-tight truncate">
+                  Explore <span className="editorial-accent">Canada</span>
                 </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+                <p className="text-xs text-[var(--ra-ink-muted)] truncate hidden sm:block">
                   Places worth stopping for — with or without a route
                 </p>
               </div>
@@ -943,15 +994,15 @@ export function ExploreView({
             <div
               role="group"
               aria-label="Explore view mode"
-              className="flex lg:hidden items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 shrink-0"
+              className="flex lg:hidden items-center p-0.5 rounded-xl bg-[var(--ra-sage)] border border-[var(--ra-border-soft)] shrink-0"
             >
               <button
                 type="button"
                 onClick={() => setMobileMode('list')}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                   mobileMode === 'list'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-[var(--ra-surface)] text-[var(--ra-ink)] shadow-xs'
+                    : 'text-[var(--ra-ink-muted)]'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
@@ -960,10 +1011,10 @@ export function ExploreView({
               <button
                 type="button"
                 onClick={() => setMobileMode('map')}
-                className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[44px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                   mobileMode === 'map'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-[var(--ra-surface)] text-[var(--ra-ink)] shadow-xs'
+                    : 'text-[var(--ra-ink-muted)]'
                 }`}
               >
                 <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -977,7 +1028,7 @@ export function ExploreView({
             <form onSubmit={(e) => void handleSearchPlacesAcrossCanada(e)} className="flex gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search
-                  className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-[var(--ra-ink-subtle)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -993,7 +1044,7 @@ export function ExploreView({
                   }}
                   placeholder="Filter loaded stops or search any city, park, or landmark..."
                   aria-label="Search places in Canada"
-                  className="w-full min-h-[42px] pl-9 pr-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white dark:focus:bg-slate-900"
+                  className="w-full min-h-[42px] pl-9 pr-9 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface-soft)] text-sm text-[var(--ra-ink)] placeholder:text-[var(--ra-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--ra-forest)] focus:bg-[var(--ra-surface)] transition-colors"
                 />
                 {searchQuery && (
                   <button
@@ -1005,7 +1056,7 @@ export function ExploreView({
                       setPlaceSearchError(null);
                     }}
                     aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[var(--ra-ink-subtle)] hover:text-[var(--ra-ink)]"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1015,7 +1066,7 @@ export function ExploreView({
               <button
                 type="submit"
                 disabled={searchQuery.trim().length < 2 || isSearchingPlaces}
-                className="min-h-[42px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5"
+                className="min-h-[42px] px-3.5 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors"
               >
                 {isSearchingPlaces ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1027,15 +1078,15 @@ export function ExploreView({
             </form>
 
             {showPlaceDropdown && (placeResults.length > 0 || placeSearchError || isSearchingPlaces) && (
-              <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl overflow-hidden max-h-72 overflow-y-auto">
+              <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] shadow-xl overflow-hidden max-h-72 overflow-y-auto">
                 {isSearchingPlaces && (
-                  <div className="p-3.5 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <div className="p-3.5 text-xs text-[var(--ra-ink-muted)] flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--ra-forest-text)]" />
                     <span>Searching OpenStreetMap across Canada...</span>
                   </div>
                 )}
                 {!isSearchingPlaces && placeSearchError && (
-                  <p className="p-3.5 text-xs text-slate-600 dark:text-slate-400">
+                  <p className="p-3.5 text-xs text-[var(--ra-ink-muted)]">
                     {placeSearchError}
                   </p>
                 )}
@@ -1052,14 +1103,14 @@ export function ExploreView({
                         setPlaceSearchError(null);
                         onJumpToPlace(place);
                       }}
-                      className="w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800 border-b last:border-b-0 border-slate-100 dark:border-slate-800 flex items-start gap-2.5"
+                      className="w-full text-left px-4 py-3 hover:bg-[var(--ra-sage)] border-b last:border-b-0 border-[var(--ra-border-soft)] flex items-start gap-2.5 transition-colors"
                     >
-                      <MapPin className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <MapPin className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 mt-0.5" />
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                        <p className="text-sm font-medium text-[var(--ra-ink)] truncate">
                           {place.shortName}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        <p className="text-xs text-[var(--ra-ink-muted)] truncate">
                           {place.displayName}
                         </p>
                       </div>
@@ -1077,8 +1128,8 @@ export function ExploreView({
               aria-expanded={showFilters}
               className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                 showFilters || activeFilterCount > 0
-                  ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'border-[var(--ra-forest)] bg-[var(--ra-forest-soft)] text-[var(--ra-forest-text)]'
+                  : 'border-[var(--ra-border)] bg-[var(--ra-surface)] text-[var(--ra-ink)] hover:bg-[var(--ra-sage)]'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1088,7 +1139,7 @@ export function ExploreView({
             <div
               role="group"
               aria-label="Desktop layout mode"
-              className="hidden lg:flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800"
+              className="hidden lg:flex items-center p-0.5 rounded-xl bg-[var(--ra-sage)] border border-[var(--ra-border-soft)]"
             >
               {(
                 [
@@ -1106,8 +1157,8 @@ export function ExploreView({
                     onClick={() => setDesktopMode(opt.id)}
                     className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                       active
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-[var(--ra-surface)] text-[var(--ra-ink)] shadow-xs'
+                        : 'text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1119,20 +1170,20 @@ export function ExploreView({
           </div>
         </div>
 
-        {/* Desktop-pinned Region strip + Discovery Groups + Category bar (on mobile these scroll inside the list pane to keep sticky chrome compact) */}
-        <div className="hidden lg:flex flex-col gap-2">
+        {/* Desktop-pinned Region strip + Discovery Groups + Category underline tabs */}
+        <div className="hidden lg:flex flex-col gap-1.5">
           <div
             role="group"
             aria-label="Filter by Canadian province or territory"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+            className="flex items-center gap-4 overflow-x-auto no-scrollbar border-b border-[var(--ra-border-soft)]"
           >
             <button
               type="button"
               onClick={() => onSelectRegion(null)}
-              className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+              className={`min-h-[36px] pb-2 pt-0.5 text-xs font-semibold whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
                 !selectedRegion
-                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'border-[var(--ra-ink)] text-[var(--ra-ink)]'
+                  : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
               }`}
             >
               All Canada
@@ -1146,12 +1197,12 @@ export function ExploreView({
                   type="button"
                   onClick={() => onSelectRegion(item)}
                   title={`${item.name}${isInstalled ? ' (offline pack installed)' : ''}`}
-                  className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                  className={`min-h-[36px] pb-2 pt-0.5 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
                     active
-                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      ? 'border-[var(--ra-forest)] text-[var(--ra-forest-text)] font-semibold'
                       : isInstalled
-                      ? 'bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/50'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      ? 'border-transparent text-[var(--ra-forest-text)]/85 hover:text-[var(--ra-forest-text)] font-medium'
+                      : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)] font-medium'
                   }`}
                 >
                   {item.code}
@@ -1160,12 +1211,12 @@ export function ExploreView({
             })}
           </div>
 
-          {/* Visible Discovery Groups + All 16 supported categories */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {/* Discovery Groups + Categories as clean underline tabs */}
+          <div className="flex items-center gap-5 overflow-x-auto no-scrollbar">
             <div
               role="group"
               aria-label="Category groups"
-              className="flex items-center gap-1 pr-2 border-r border-slate-200 dark:border-slate-700 shrink-0"
+              className="flex items-center gap-4 pr-4 border-r border-[var(--ra-border)] shrink-0"
             >
               <button
                 type="button"
@@ -1173,13 +1224,18 @@ export function ExploreView({
                   handleSelectGroup('all');
                   onSelectCategory('all');
                 }}
-                className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                className={`min-h-[38px] pb-1.5 pt-1 text-xs font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                   selectedGroup === 'all' && selectedCategory === 'all'
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    ? 'border-[var(--ra-ink)] text-[var(--ra-ink)]'
+                    : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
                 }`}
               >
-                All{locations.length > 0 ? ` (${categoryCounts.all.toLocaleString()})` : ''}
+                All
+                {locations.length > 0 && (
+                  <span className="ml-1 font-mono tabular-nums text-[11px] text-[var(--ra-ink-subtle)]">
+                    {categoryCounts.all.toLocaleString()}
+                  </span>
+                )}
               </button>
               {EXPLORE_CATEGORY_GROUPS.map((group) => {
                 const active = selectedGroup === group.id;
@@ -1189,20 +1245,24 @@ export function ExploreView({
                     key={group.id}
                     type="button"
                     onClick={() => handleSelectGroup(active ? 'all' : group.id)}
-                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                    className={`min-h-[38px] pb-1.5 pt-1 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                       active
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'border-[var(--ra-forest)] text-[var(--ra-forest-text)] font-semibold'
+                        : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
                     }`}
                   >
                     {group.label}
-                    {locations.length > 0 ? ` (${count.toLocaleString()})` : ''}
+                    {locations.length > 0 && (
+                      <span className="ml-1 font-mono tabular-nums text-[11px] text-[var(--ra-ink-subtle)]">
+                        {count.toLocaleString()}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <div role="group" aria-label="Filter by place category" className="flex items-center gap-1.5">
+            <div role="group" aria-label="Filter by place category" className="flex items-center gap-4">
               {visibleCategoryButtons.map((cat) => {
                 const active = selectedCategory === cat;
                 const count = categoryCounts.byCategory[cat];
@@ -1211,17 +1271,19 @@ export function ExploreView({
                     key={cat}
                     type="button"
                     onClick={() => onSelectCategory(active ? 'all' : cat)}
-                    className={`min-h-[34px] px-2.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition-colors ${
+                    className={`min-h-[38px] pb-1.5 pt-1 text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border-b-2 transition-colors ${
                       active
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'border-[var(--ra-forest)] text-[var(--ra-forest-text)] font-semibold'
+                        : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)] font-medium'
                     }`}
                   >
                     <CategoryIcon category={cat} className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {EXPLORE_CATEGORY_LABELS[cat]}
-                      {locations.length > 0 && count !== undefined ? ` (${count.toLocaleString()})` : ''}
-                    </span>
+                    <span>{EXPLORE_CATEGORY_LABELS[cat]}</span>
+                    {locations.length > 0 && count !== undefined && (
+                      <span className="font-mono tabular-nums text-[11px] text-[var(--ra-ink-subtle)]">
+                        {count.toLocaleString()}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1231,7 +1293,7 @@ export function ExploreView({
 
         {/* Expandable quick attribute filters (with explicit-tag counts) & sort */}
         {showFilters && (
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
+          <div className="pt-2.5 border-t border-[var(--ra-border-soft)] flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
@@ -1271,8 +1333,8 @@ export function ExploreView({
                     onClick={opt.toggle}
                     className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium border transition-colors ${
                       opt.active
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'bg-[var(--ra-forest)] text-white border-[var(--ra-forest)]'
+                        : 'bg-[var(--ra-surface-soft)] border-[var(--ra-border)] text-[var(--ra-ink-muted)] hover:bg-[var(--ra-sage)] hover:text-[var(--ra-ink)]'
                     }`}
                   >
                     {opt.label}
@@ -1282,14 +1344,14 @@ export function ExploreView({
               </div>
 
               <div className="flex items-center gap-2">
-                <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <label className="text-[11px] font-medium text-[var(--ra-ink-muted)]">
                   Sort
                 </label>
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as ExploreSortMode)}
                   aria-label="Sort places"
-                  className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-100"
+                  className="min-h-[34px] px-2.5 rounded-lg border border-[var(--ra-border)] bg-[var(--ra-surface-soft)] text-xs font-medium text-[var(--ra-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--ra-forest)]"
                 >
                   <option value="featured">Most detailed</option>
                   <option value="name">Name (A–Z)</option>
@@ -1299,14 +1361,14 @@ export function ExploreView({
                   <button
                     type="button"
                     onClick={handleClearFilters}
-                    className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline px-1"
+                    className="text-xs font-semibold text-[var(--ra-forest-text)] hover:underline px-1"
                   >
                     Reset
                   </button>
                 )}
               </div>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-[var(--ra-ink-subtle)]">
               Attribute filters match explicit OpenStreetMap tags only — unknown values are never assumed.
             </p>
           </div>
@@ -1322,13 +1384,13 @@ export function ExploreView({
           } ${
             showListOnDesktop
               ? desktopMode === 'split'
-                ? 'lg:block lg:w-[54%] xl:w-[52%] lg:border-r lg:border-slate-200 lg:dark:border-slate-800'
+                ? 'lg:block lg:w-[54%] xl:w-[52%] lg:border-r lg:border-[var(--ra-border)]'
                 : 'lg:block lg:w-full'
               : 'lg:hidden'
-          } w-full h-full overflow-y-auto px-4 sm:px-6 pt-3`}
+          } w-full h-full overflow-y-auto px-4 sm:px-6 pt-4`}
         >
           {/* Mobile-only scrolling Region, Group & Category strips so sticky mobile chrome stays minimal */}
-          <div className="lg:hidden space-y-2 pb-3 mb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="lg:hidden space-y-2 pb-3 mb-4 border-b border-[var(--ra-border)]">
             <div
               role="group"
               aria-label="Filter by province or territory"
@@ -1337,10 +1399,10 @@ export function ExploreView({
               <button
                 type="button"
                 onClick={() => onSelectRegion(null)}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border ${
+                className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border ${
                   !selectedRegion
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    ? 'bg-[var(--ra-ink)] text-[var(--ra-canvas)] border-[var(--ra-ink)]'
+                    : 'bg-[var(--ra-surface)] text-[var(--ra-ink-muted)] border-[var(--ra-border)]'
                 }`}
               >
                 All Canada
@@ -1353,12 +1415,12 @@ export function ExploreView({
                     key={item.code}
                     type="button"
                     onClick={() => onSelectRegion(item)}
-                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border ${
+                    className={`min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border ${
                       active
-                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        ? 'bg-[var(--ra-forest)] text-white border-[var(--ra-forest)]'
                         : isInstalled
-                        ? 'bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        ? 'bg-[var(--ra-forest-soft)] text-[var(--ra-forest-text)] border-[var(--ra-forest)]/30'
+                        : 'bg-[var(--ra-surface)] text-[var(--ra-ink-muted)] border-[var(--ra-border)]'
                     }`}
                   >
                     {item.code}
@@ -1376,8 +1438,8 @@ export function ExploreView({
                 }}
                 className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border ${
                   selectedGroup === 'all' && selectedCategory === 'all'
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    ? 'bg-[var(--ra-ink)] text-[var(--ra-canvas)] border-[var(--ra-ink)]'
+                    : 'bg-[var(--ra-surface)] text-[var(--ra-ink-muted)] border-[var(--ra-border)]'
                 }`}
               >
                 All
@@ -1391,8 +1453,8 @@ export function ExploreView({
                     onClick={() => handleSelectGroup(active ? 'all' : group.id)}
                     className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border ${
                       active
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        ? 'bg-[var(--ra-forest)] text-white border-[var(--ra-forest)]'
+                        : 'bg-[var(--ra-surface)] text-[var(--ra-ink-muted)] border-[var(--ra-border)]'
                     }`}
                   >
                     {group.label}
@@ -1412,8 +1474,8 @@ export function ExploreView({
                     onClick={() => onSelectCategory(active ? 'all' : cat)}
                     className={`min-h-[38px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 ${
                       active
-                        ? 'bg-emerald-700 text-white border-emerald-700'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        ? 'bg-[var(--ra-forest)] text-white border-[var(--ra-forest)]'
+                        : 'bg-[var(--ra-surface)] text-[var(--ra-ink-muted)] border-[var(--ra-border)]'
                     }`}
                   >
                     <CategoryIcon category={cat} className="w-3.5 h-3.5 shrink-0" />
@@ -1446,7 +1508,7 @@ export function ExploreView({
         >
           {filteredLocations.length > MAP_MARKER_DISPLAY_LIMIT && (
             <div className="absolute top-3 left-3 right-3 lg:right-auto z-[410] pointer-events-none">
-              <p className="inline-block px-3 py-1.5 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 shadow-sm text-[11px] font-medium text-slate-700 dark:text-slate-200">
+              <p className="inline-block px-3 py-1.5 rounded-xl bg-[var(--ra-surface)]/95 border border-[var(--ra-border)] shadow-sm text-[11px] font-medium text-[var(--ra-ink)]">
                 Showing {MAP_MARKER_DISPLAY_LIMIT.toLocaleString()} of{' '}
                 {filteredLocations.length.toLocaleString()} matches on map — zoom in or filter to narrow results.
               </p>

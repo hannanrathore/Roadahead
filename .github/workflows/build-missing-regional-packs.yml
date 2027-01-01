@@ -1,0 +1,246 @@
+name: Build Missing Regional Pack (ON, QC, BC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: 'Single Canadian province to build (ON, QC, or BC)'
+        required: true
+        type: choice
+        options:
+          - ON
+          - QC
+          - BC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-missing-regional-pack
+  cancel-in-progress: false
+
+jobs:
+  build-single-region:
+    name: Build & Validate ${{ inputs.region }} Pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    env:
+      REGION: ${{ inputs.region }}
+      WORK_DIR: ${{ runner.temp }}/roadahead-pack-work
+
+    steps:
+      - name: Guard allowed region input
+        run: |
+          case "${REGION}" in
+            ON|QC|BC)
+              echo "Selected single region: ${REGION}"
+              ;;
+            *)
+              echo "ERROR: Invalid region '${REGION}'. Expected exactly one of: ON, QC, BC."
+              exit 1
+              ;;
+          esac
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Install osmium-tool and GNU time
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool time
+          osmium --version | head -n 1
+
+      - name: Verify RAM, disk space, and non-tmpfs mounts
+        run: |
+          mkdir -p "${WORK_DIR}/cache" "${WORK_DIR}/tmp" "${WORK_DIR}/out"
+          echo "=== Memory ==="
+          free -h
+          echo "=== Filesystem for WORK_DIR (${WORK_DIR}) ==="
+          df -Th "${WORK_DIR}"
+          echo "=== All mounts (tmpfs/shm/root/mnt) ==="
+          df -Th | grep -E "Filesystem|tmpfs|shm| /$| /mnt$| /home$" || true
+
+          FS_TYPE="$(df -PT "${WORK_DIR}" | awk 'NR==2 {print $2}')"
+          AVAIL_KB="$(df -Pk "${WORK_DIR}" | awk 'NR==2 {print $4}')"
+          AVAIL_GB="$((AVAIL_KB / 1024 / 1024))"
+          echo "Detected WORK_DIR fs=${FS_TYPE}, available=${AVAIL_GB} GiB"
+
+          if [ "${FS_TYPE}" = "tmpfs" ] || [ "${FS_TYPE}" = "devtmpfs" ] || [ "${FS_TYPE}" = "ramfs" ]; then
+            echo "ERROR: WORK_DIR (${WORK_DIR}) is mounted on memory-backed filesystem (${FS_TYPE}). Aborting."
+            exit 1
+          fi
+
+          # BC (~1.19 GB PBF) peaks around ~4.5–5.8 GiB simultaneously during add-locations-to-ways;
+          # 8 GiB leaves ~2.2–3.5 GiB headroom while staying realistic for standard ubuntu-latest
+          # (documented 14 GB SSD baseline after checkout, Bun dependencies, and osmium-tool).
+          MIN_FREE_GIB=8
+          if [ "${AVAIL_GB}" -lt "${MIN_FREE_GIB}" ]; then
+            echo "ERROR: Insufficient free disk on ${WORK_DIR} (${AVAIL_GB} GiB < ${MIN_FREE_GIB} GiB minimum). Aborting."
+            exit 1
+          fi
+
+      - name: Type-check pipeline scripts
+        run: bun run pipeline:typecheck
+
+      - name: Download & MD5-verify Geofabrik PBF onto normal disk
+        run: |
+          case "${REGION}" in
+            ON) SLUG="ontario" ;;
+            QC) SLUG="quebec" ;;
+            BC) SLUG="british-columbia" ;;
+            *) exit 1 ;;
+          esac
+
+          BASE_URL="https://download.geofabrik.de/north-america/canada/${SLUG}-latest.osm.pbf"
+          PBF_PATH="${WORK_DIR}/cache/${SLUG}-latest.osm.pbf"
+          MD5_FILE="${WORK_DIR}/cache/${SLUG}-latest.osm.pbf.md5"
+
+          echo "Downloading ${BASE_URL} -> ${PBF_PATH}"
+          curl -fSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 600 -o "${PBF_PATH}" "${BASE_URL}"
+          curl -fSL --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 60 -o "${MD5_FILE}" "${BASE_URL}.md5"
+
+          EXPECTED_MD5="$(awk '{print tolower($1)}' "${MD5_FILE}")"
+          ACTUAL_MD5="$(md5sum "${PBF_PATH}" | awk '{print tolower($1)}')"
+          echo "MD5 expected=${EXPECTED_MD5} actual=${ACTUAL_MD5}"
+          test "${EXPECTED_MD5}" = "${ACTUAL_MD5}"
+
+          ls -lh "${PBF_PATH}"
+          echo "PBF_PATH=${PBF_PATH}" >> "${GITHUB_ENV}"
+          echo "REGION_LOWER=$(echo "${REGION}" | tr '[:upper:]' '[:lower:]')" >> "${GITHUB_ENV}"
+
+      - name: Build single regional pack with memory-safe disk-backed strategy
+        env:
+          TMPDIR: ${{ runner.temp }}/roadahead-pack-work/tmp
+        run: |
+          STATS_FILE="${WORK_DIR}/build-time-stats.txt"
+          timeout 1800 /usr/bin/time -v -o "${STATS_FILE}" \
+            bunx tsx pipelines/src/buildRegionalDatasets.ts \
+              --regions="${REGION}" \
+              --local-pbf="${PBF_PATH}" \
+              --cache-dir="${WORK_DIR}/cache" \
+              --out-dir="${WORK_DIR}/out" \
+              --strict
+
+          echo "=== Peak Resource Usage ==="
+          grep -E "Elapsed \(wall clock\)|Maximum resident set size|Exit status" "${STATS_FILE}" || true
+
+          # Remove large source PBF immediately after extraction succeeds
+          rm -f "${PBF_PATH}" "${PBF_PATH}.md5"
+
+      - name: Strictly validate generated pack & frontend compatibility
+        run: |
+          bunx tsx scripts/verifyStagedDatasets.ts \
+            --dir="${WORK_DIR}/out" \
+            --expected-regions="${REGION}"
+
+          PACK_FILE="${WORK_DIR}/out/${REGION_LOWER}.json.gz"
+          test -s "${PACK_FILE}"
+
+          # Confirm production datasets in repository were not modified
+          git diff --exit-code public/datasets
+
+      - name: Generate concise build report
+        env:
+          PACK_DIR: ${{ runner.temp }}/roadahead-pack-work/out
+          STATS_FILE: ${{ runner.temp }}/roadahead-pack-work/build-time-stats.txt
+        run: |
+          REPORT_PATH="${WORK_DIR}/build-report-${REGION_LOWER}.md"
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const packDir = process.env.PACK_DIR;
+            const region = process.env.REGION;
+            const statsFile = process.env.STATS_FILE;
+            const reportPath = process.argv[1];
+
+            const manifest = JSON.parse(fs.readFileSync(path.join(packDir, "manifest.json"), "utf8"));
+            const entry = manifest.regions.find((r) => r.regionCode === region);
+            if (!entry) {
+              throw new Error(`Region ${region} missing from generated manifest.json`);
+            }
+
+            let elapsed = "unavailable";
+            let maxRss = "unavailable";
+            if (fs.existsSync(statsFile)) {
+              const raw = fs.readFileSync(statsFile, "utf8");
+              const mElapsed = raw.match(/Elapsed \(wall clock\) time.*?:\s*(.+)/);
+              const mRss = raw.match(/Maximum resident set size \(kbytes\):\s*(\d+)/);
+              if (mElapsed) elapsed = mElapsed[1].trim();
+              if (mRss) maxRss = `${(Number(mRss[1]) / 1024).toFixed(1)} MiB (${mRss[1]} KiB)`;
+            }
+
+            const lines = [
+              `# RoadAhead Regional Pack Build Report — ${entry.regionCode} (${entry.regionName})`,
+              "",
+              `- **File:** \`${entry.fileName}\``,
+              `- **Dataset Version:** \`${entry.datasetVersion}\``,
+              `- **Snapshot Date:** \`${entry.snapshotDate}\``,
+              `- **OSM Snapshot Timestamp:** \`${entry.osmSnapshotTimestamp ?? "unavailable"}\``,
+              `- **Services:** ${entry.recordCount.toLocaleString()}`,
+              `- **Exits (motorway_junction):** ${entry.exitCount.toLocaleString()}`,
+              `- **Total Records:** ${entry.totalRecords.toLocaleString()}`,
+              `- **Gzip Size:** ${(entry.byteSize / 1024).toFixed(1)} KiB (${entry.byteSize.toLocaleString()} bytes)`,
+              `- **Uncompressed JSON Size:** ${((entry.uncompressedByteSize ?? 0) / 1024 / 1024).toFixed(2)} MiB`,
+              `- **SHA-256:** \`${entry.sha256}\``,
+              `- **License:** ${entry.license} (${entry.attribution})`,
+              `- **Wall Time:** ${elapsed}`,
+              `- **Peak RSS:** ${maxRss}`,
+              `- **Validation:** PASS (buildRegionalDatasets --strict + scripts/verifyStagedDatasets.ts)`,
+              "",
+              "## Records by Category",
+              "",
+              "| Category | Count |",
+              "|---|---:|",
+            ];
+
+            const cats = entry.recordsByCategory || {};
+            for (const key of Object.keys(cats).sort()) {
+              lines.push(`| \`${key}\` | ${Number(cats[key]).toLocaleString()} |`);
+            }
+
+            const md = lines.join("\n") + "\n";
+            fs.writeFileSync(reportPath, md, "utf8");
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+            }
+          ' "${REPORT_PATH}"
+
+          # Copy only the completed archive + report into a clean artifact folder
+          rm -rf "${WORK_DIR}/artifact"
+          mkdir -p "${WORK_DIR}/artifact"
+          cp "${WORK_DIR}/out/${REGION_LOWER}.json.gz" "${WORK_DIR}/artifact/"
+          cp "${REPORT_PATH}" "${WORK_DIR}/artifact/"
+          test -s "${WORK_DIR}/artifact/${REGION_LOWER}.json.gz"
+          test -s "${WORK_DIR}/artifact/build-report-${REGION_LOWER}.md"
+          test "$(find "${WORK_DIR}/artifact" -maxdepth 1 -type f | wc -l)" -eq 2
+          ls -lh "${WORK_DIR}/artifact"
+
+      - name: Upload completed pack and build report (1-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: roadahead-pack-${{ inputs.region }}
+          path: |
+            ${{ runner.temp }}/roadahead-pack-work/artifact/*.json.gz
+            ${{ runner.temp }}/roadahead-pack-work/artifact/build-report-*.md
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Clean up PBF, indexes, and temporary extraction files
+        if: always()
+        run: rm -rf "${WORK_DIR}"

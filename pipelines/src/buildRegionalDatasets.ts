@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
@@ -310,76 +311,351 @@ function readOsmSnapshotTimestamp(pbfPath: string): {
   return { timestamp: null, snapshotDate: fallbackDate };
 }
 
-function runOsmiumExtraction(
+function decodeOplTagValue(raw: string): string {
+  return raw.replace(/%([0-9a-fA-F]+)%/g, (_, hex) => {
+    const code = Number.parseInt(hex, 16);
+    return Number.isFinite(code) ? String.fromCodePoint(code) : _;
+  });
+}
+
+function parseOplTagMap(tagToken: string): Record<string, string> {
+  const tags: Record<string, string> = {};
+  if (!tagToken || tagToken === 'T') return tags;
+  const raw = tagToken.slice(1);
+  if (!raw) return tags;
+  for (const pair of raw.split(',')) {
+    const eqIdx = pair.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = decodeOplTagValue(pair.slice(0, eqIdx));
+    const val = decodeOplTagValue(pair.slice(eqIdx + 1));
+    if (key && val) {
+      tags[key] = val;
+    }
+  }
+  return tags;
+}
+
+async function appendRelationFeaturesWithFullTags(
+  matchPbfPath: string,
+  relGeoJsonSeqPath: string,
+  outGeoJsonSeqPath: string
+): Promise<number> {
+  const oplOut = execFileSync(
+    'osmium',
+    ['cat', '--no-progress', '-t', 'relation', '-f', 'opl', matchPbfPath],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] }
+  );
+
+  const relTagsById = new Map<number, Record<string, string>>();
+  for (const line of oplOut.split(/\r?\n/)) {
+    if (!line.startsWith('r')) continue;
+    const spaceIdx = line.indexOf(' ');
+    const relId = Number(spaceIdx > 1 ? line.slice(1, spaceIdx) : line.slice(1));
+    if (!Number.isInteger(relId) || relId <= 0) continue;
+    const fields = line.split(' ');
+    const tagField = fields.find((f) => f.startsWith('T') && f.includes('='));
+    if (!tagField) continue;
+    relTagsById.set(relId, parseOplTagMap(tagField));
+  }
+
+  if (relTagsById.size === 0 || !fs.existsSync(relGeoJsonSeqPath)) {
+    return 0;
+  }
+
+  const outStream = fs.createWriteStream(outGeoJsonSeqPath, { flags: 'a', encoding: 'utf8' });
+  const inStream = fs.createReadStream(relGeoJsonSeqPath, { encoding: 'utf8' });
+  const rl = readline.createInterface({ input: inStream, crlfDelay: Infinity });
+  let appended = 0;
+
+  try {
+    for await (const rawLine of rl) {
+      const cleaned = rawLine.replace(/^\u001e/, '').trim();
+      if (!cleaned) continue;
+      let parsed: {
+        type?: string;
+        id?: string;
+        geometry?: unknown;
+        properties?: Record<string, unknown>;
+      };
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch {
+        continue;
+      }
+      if (parsed?.properties?.['@type'] !== 'relation') continue;
+      const relId = Number(parsed.properties['@id']);
+      const fullTags = relTagsById.get(relId);
+      if (!fullTags) continue;
+      const feature = {
+        type: 'Feature',
+        id: parsed.id ?? `r${relId}`,
+        geometry: parsed.geometry,
+        properties: {
+          '@type': 'relation',
+          '@id': relId,
+          ...fullTags,
+        },
+      };
+      const ok = outStream.write(`\u001e${JSON.stringify(feature)}\n`);
+      if (!ok) {
+        await new Promise<void>((resolve) => outStream.once('drain', resolve));
+      }
+      appended += 1;
+    }
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      outStream.end((err?: Error | null) => (err ? reject(err) : resolve()));
+    });
+  }
+
+  return appended;
+}
+
+async function appendFileContents(srcPath: string, destPath: string): Promise<void> {
+  if (!fs.existsSync(srcPath) || fs.statSync(srcPath).size === 0) return;
+  await pipeline(
+    fs.createReadStream(srcPath),
+    fs.createWriteStream(destPath, { flags: 'a' })
+  );
+}
+
+async function runOsmiumExtraction(
   pbfPath: string,
   filteredPbfPath: string,
   geoJsonSeqPath: string,
   highwayRefsPbfPath: string,
   highwayRefsOplPath: string
-): void {
-  // Filter existing RoadAhead highway service & motorway junction categories
-  // plus Phase 6 practical roadside facilities and outdoor/scenic stops.
-  // Keep referenced way/relation nodes intact so osmium export computes clean polygon centroids.
-  execFileSync(
-    'osmium',
-    [
-      'tags-filter',
-      pbfPath,
-      'nw/amenity=fuel,charging_station,restaurant,fast_food,toilets,parking,drinking_water,shower,shelter',
-      'nw/man_made=water_tap',
-      'nw/tourism=hotel,motel,picnic_site,viewpoint,attraction,camp_site,caravan_site',
-      'nw/highway=rest_area,services',
-      'nw/leisure=picnic_table,beach_resort,playground',
-      'nwr/leisure=park,nature_reserve',
-      'nwr/natural=beach',
-      'nwr/boundary=national_park',
-      'n/highway=motorway_junction',
-      '-O',
-      '-o',
-      filteredPbfPath,
-    ],
-    { stdio: 'inherit' }
-  );
+): Promise<void> {
+  // Memory-safe extraction strategy for 4 GiB / 0-swap environments:
+  // - Avoid `osmium tags-filter` without `-R` (its dense id_tracker allocates ~1.6–1.8 GiB RAM
+  //   even on small extracts because OSM node IDs exceed 14 billion).
+  // - Use disk-backed `sparse_file_array` via `osmium add-locations-to-ways` to attach coords
+  //   to ways (~130 MB RSS on PE), then filter with `-R` (`--omit-referenced`, ~35 MB RSS) and
+  //   export nodes + ways with `-i none` (~17 MB RSS) preserving 100% of original OSM tags.
+  // - Extract truck-parking (`amenity=parking` with HGV tags) separately to avoid flooding
+  //   intermediate files with hundreds of thousands of regular parking lots.
+  // - Export matching multipolygon relation geometries via a scoped `include_tags` config +
+  //   `sparse_file_array`, then rejoin full unstripped tags from `filteredPbfPath` OPL output.
+  const workDir = path.dirname(filteredPbfPath);
+  const baseName = path.basename(filteredPbfPath, '.filtered.osm.pbf');
+  const locIdxPath = path.join(workDir, `${baseName}.loc.idx`);
+  const locWaysPbfPath = path.join(workDir, `${baseName}.locways.osm.pbf`);
+  const hgvPbfPath = path.join(workDir, `${baseName}.hgv.osm.pbf`);
+  const truckParkingPbfPath = path.join(workDir, `${baseName}.truckparking.osm.pbf`);
+  const truckParkingGeoJsonSeqPath = path.join(workDir, `${baseName}.truckparking.geojsonseq`);
+  const relIdxPath = path.join(workDir, `${baseName}.rel.idx`);
+  const relConfigPath = path.join(workDir, `${baseName}.rel-config.json`);
+  const relGeoJsonSeqPath = path.join(workDir, `${baseName}.rel.geojsonseq`);
 
-  execFileSync(
-    'osmium',
-    [
-      'export',
-      filteredPbfPath,
-      '--attributes=type,id',
-      '-u',
-      'type_id',
-      '-f',
-      'geojsonseq',
-      '-O',
-      '-o',
-      geoJsonSeqPath,
-    ],
-    { stdio: 'inherit' }
-  );
+  try {
+    // 1. Build PBF with embedded way-node coordinates using disk-backed sparse_file_array
+    execFileSync(
+      'osmium',
+      [
+        'add-locations-to-ways',
+        '--no-progress',
+        '-i',
+        `sparse_file_array,${locIdxPath}`,
+        pbfPath,
+        '-O',
+        '-o',
+        locWaysPbfPath,
+      ],
+      { stdio: 'inherit' }
+    );
+    fs.rmSync(locIdxPath, { force: true });
 
-  // Extract motorway/trunk ways and road route relations cleanly into compact OPL
-  // so motorway_junction nodes inherit parent highway ref evidence (e.g. Hwy 401, Hwy 1).
-  execFileSync(
-    'osmium',
-    [
-      'tags-filter',
-      pbfPath,
-      '--omit-referenced',
-      'w/highway=motorway,trunk',
-      'r/type=route,route=road',
-      '-O',
-      '-o',
-      highwayRefsPbfPath,
-    ],
-    { stdio: 'inherit' }
-  );
+    // 2. Filter matching n/w/r elements with `-R` (keeps all tags & LocationsOnWays; ~35 MB RSS)
+    execFileSync(
+      'osmium',
+      [
+        'tags-filter',
+        '--no-progress',
+        '-R',
+        locWaysPbfPath,
+        'nw/amenity=fuel,charging_station,restaurant,fast_food,toilets,drinking_water,shower,shelter',
+        'nw/man_made=water_tap',
+        'nw/tourism=hotel,motel,picnic_site,viewpoint,attraction,camp_site,caravan_site',
+        'nw/highway=rest_area,services',
+        'nw/leisure=picnic_table,beach_resort,playground',
+        'nwr/leisure=park,nature_reserve',
+        'nwr/natural=beach',
+        'nwr/boundary=national_park',
+        'n/highway=motorway_junction',
+        '-f',
+        'pbf,locations_on_ways=true',
+        '-O',
+        '-o',
+        filteredPbfPath,
+      ],
+      { stdio: 'inherit' }
+    );
 
-  execFileSync(
-    'osmium',
-    ['cat', highwayRefsPbfPath, '-f', 'opl', '-O', '-o', highwayRefsOplPath],
-    { stdio: 'inherit' }
-  );
+    // 2b. Extract only HGV/truck-tagged `amenity=parking` (exact parity with isTruckParkingTags)
+    execFileSync(
+      'osmium',
+      [
+        'tags-filter',
+        '--no-progress',
+        '-R',
+        locWaysPbfPath,
+        'nw/hgv=yes,designated,only,permissive',
+        'nw/parking:hgv',
+        'nw/truck_parking',
+        'nw/capacity:hgv',
+        '-f',
+        'pbf,locations_on_ways=true',
+        '-O',
+        '-o',
+        hgvPbfPath,
+      ],
+      { stdio: 'inherit' }
+    );
+    fs.rmSync(locWaysPbfPath, { force: true });
+
+    execFileSync(
+      'osmium',
+      [
+        'tags-filter',
+        '--no-progress',
+        '-R',
+        hgvPbfPath,
+        'nw/amenity=parking',
+        '-f',
+        'pbf,locations_on_ways=true',
+        '-O',
+        '-o',
+        truckParkingPbfPath,
+      ],
+      { stdio: 'inherit' }
+    );
+    fs.rmSync(hgvPbfPath, { force: true });
+
+    // 3. Export matching nodes & ways directly with zero location index (`-i none`)
+    execFileSync(
+      'osmium',
+      [
+        'export',
+        '--no-progress',
+        '-i',
+        'none',
+        filteredPbfPath,
+        '--attributes=type,id',
+        '-u',
+        'type_id',
+        '-f',
+        'geojsonseq',
+        '-O',
+        '-o',
+        geoJsonSeqPath,
+      ],
+      { stdio: 'inherit' }
+    );
+
+    execFileSync(
+      'osmium',
+      [
+        'export',
+        '--no-progress',
+        '-i',
+        'none',
+        truckParkingPbfPath,
+        '--attributes=type,id',
+        '-u',
+        'type_id',
+        '-f',
+        'geojsonseq',
+        '-O',
+        '-o',
+        truckParkingGeoJsonSeqPath,
+      ],
+      { stdio: 'inherit' }
+    );
+    fs.rmSync(truckParkingPbfPath, { force: true });
+    await appendFileContents(truckParkingGeoJsonSeqPath, geoJsonSeqPath);
+    fs.rmSync(truckParkingGeoJsonSeqPath, { force: true });
+
+    // 4. Export multipolygon relation geometries using disk-backed index, then rejoin full tags
+    fs.writeFileSync(
+      relConfigPath,
+      JSON.stringify({
+        attributes: { type: true, id: true },
+        format_options: { pt: false },
+        linear_tags: ['natural=beach'],
+        area_tags: [
+          'leisure=park',
+          'leisure=nature_reserve',
+          'natural=beach',
+          'boundary=national_park',
+        ],
+        include_tags: [
+          'leisure=park',
+          'leisure=nature_reserve',
+          'natural=beach',
+          'boundary=national_park',
+        ],
+      })
+    );
+    execFileSync(
+      'osmium',
+      [
+        'export',
+        '--no-progress',
+        pbfPath,
+        '-i',
+        `sparse_file_array,${relIdxPath}`,
+        '-c',
+        relConfigPath,
+        '--geometry-types=polygon',
+        '-u',
+        'type_id',
+        '-f',
+        'geojsonseq',
+        '-O',
+        '-o',
+        relGeoJsonSeqPath,
+      ],
+      { stdio: 'inherit' }
+    );
+    fs.rmSync(relIdxPath, { force: true });
+    fs.rmSync(relConfigPath, { force: true });
+
+    await appendRelationFeaturesWithFullTags(filteredPbfPath, relGeoJsonSeqPath, geoJsonSeqPath);
+    fs.rmSync(relGeoJsonSeqPath, { force: true });
+
+    // 5. Extract motorway/trunk ways and road route relations cleanly into compact OPL
+    // (Use `r/route=road` — comma in `r/type=route,route=road` means OR and matches all transit/trail routes.)
+    execFileSync(
+      'osmium',
+      [
+        'tags-filter',
+        '--no-progress',
+        pbfPath,
+        '--omit-referenced',
+        'w/highway=motorway,trunk',
+        'r/route=road',
+        '-O',
+        '-o',
+        highwayRefsPbfPath,
+      ],
+      { stdio: 'inherit' }
+    );
+
+    execFileSync(
+      'osmium',
+      ['cat', '--no-progress', highwayRefsPbfPath, '-f', 'opl', '-O', '-o', highwayRefsOplPath],
+      { stdio: 'inherit' }
+    );
+  } finally {
+    fs.rmSync(locIdxPath, { force: true });
+    fs.rmSync(locWaysPbfPath, { force: true });
+    fs.rmSync(hgvPbfPath, { force: true });
+    fs.rmSync(truckParkingPbfPath, { force: true });
+    fs.rmSync(truckParkingGeoJsonSeqPath, { force: true });
+    fs.rmSync(relIdxPath, { force: true });
+    fs.rmSync(relConfigPath, { force: true });
+    fs.rmSync(relGeoJsonSeqPath, { force: true });
+  }
 }
 
 async function processRegion(params: {
@@ -455,7 +731,7 @@ async function processRegion(params: {
     console.log(
       `[${cfg.regionCode}] Filtering & exporting OSM elements (snapshot ${osmSnapshotTimestamp ?? snapshotDate})...`
     );
-    runOsmiumExtraction(
+    await runOsmiumExtraction(
       pbfPath,
       filteredPbfPath,
       geoJsonSeqPath,

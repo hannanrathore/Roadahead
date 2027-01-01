@@ -2,19 +2,20 @@ import {
   ArrowRight,
   Bath,
   BedDouble,
+  Check,
   Compass,
   Database,
   Fuel,
   MapPin,
   Menu,
   Moon,
-  Navigation,
   Route,
-  Signpost,
   Sun,
   Trees,
   Truck,
   Utensils,
+  Wifi,
+  WifiOff,
   X,
   Zap,
 } from 'lucide-react';
@@ -27,12 +28,16 @@ import type {
   CorridorPreset,
   DrivingTheme,
   RegionalDatasetManifest,
+  RouteData,
   UserLocationState,
 } from '../../types/roadahead';
 import { resolveLandingManifestStats } from '../../services/datasets/nationalTotals';
+import { haversineDistanceKm } from '../../services/geoUtils';
 import { CanadaMap } from '../map/CanadaMap';
 
 const HERO_HIGHWAY_IMG = '/src/assets/images/hero_canadian_highway_1797651142261.jpg';
+const SCENIC_VIEWPOINT_IMG = '/src/assets/images/stop_scenic_viewpoint_1798686785150.jpg';
+const ROADSIDE_CAFE_IMG = '/src/assets/images/stop_roadside_cafe_1798686800651.jpg';
 const EV_REST_IMG = '/src/assets/images/feature_ev_rest_stop_1797651141838.jpg';
 
 interface LandingPageProps {
@@ -51,6 +56,21 @@ const IDLE_USER_LOCATION: UserLocationState = {
   errorMessage: null,
   updatedAt: null,
 };
+
+const NAV_LINKS = [
+  { href: '#discover', label: 'Discover' },
+  { href: '#corridor', label: 'Corridors' },
+  { href: '#offline-data', label: 'Offline' },
+  { href: '#data-sources', label: 'Data' },
+] as const;
+
+const FEATURED_CORRIDOR_IDS = [
+  'bc-vancouver-kamloops',
+  'ab-calgary-banff',
+  'qc-montreal-quebec',
+  'ns-nb-halifax-moncton',
+  'on-sudbury-ssm',
+] as const;
 
 function formatMegabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -74,13 +94,13 @@ function ImageWithFallback({
   if (failed) {
     return (
       <div
-        className={`${className} bg-gradient-to-br from-slate-800 via-emerald-950 to-slate-900 flex flex-col items-center justify-center p-6 text-center text-white`}
+        className={`${className} bg-gradient-to-br from-[#0B1224] via-[#132040] to-[#1E3A8A] flex flex-col items-center justify-center p-8 text-center text-white`}
         role="img"
         aria-label={alt}
       >
-        <Compass className="w-8 h-8 text-emerald-400 mb-3" aria-hidden="true" />
+        <Compass className="w-8 h-8 text-[#60A5FA] mb-3" aria-hidden="true" />
         <p className="text-sm font-semibold">{fallbackTitle}</p>
-        <p className="text-xs text-slate-300 mt-1 max-w-xs">{fallbackSubtitle}</p>
+        <p className="text-xs text-[#CBD5E1] mt-1 max-w-xs">{fallbackSubtitle}</p>
       </div>
     );
   }
@@ -106,11 +126,19 @@ export function LandingPage({
 }: LandingPageProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [manifest, setManifest] = useState<RegionalDatasetManifest | null>(null);
+  const featuredPresets = useMemo(() => {
+    const byId = new Map(PAN_CANADIAN_CORRIDOR_PRESETS.map((p) => [p.id, p]));
+    return FEATURED_CORRIDOR_IDS.map((id) => byId.get(id)).filter(
+      (p): p is CorridorPreset => Boolean(p)
+    );
+  }, []);
+
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
-    PAN_CANADIAN_CORRIDOR_PRESETS[0]?.id ?? ''
+    () =>
+      PAN_CANADIAN_CORRIDOR_PRESETS.find((p) => p.id === FEATURED_CORRIDOR_IDS[0])?.id ?? ''
   );
 
-  // Read the real bundled regional dataset manifest (no external calls)
+  // Read the bundled regional dataset manifest (no external network requests)
   useEffect(() => {
     let cancelled = false;
     fetch('/datasets/manifest.json')
@@ -125,21 +153,6 @@ export function LandingPage({
   }, []);
 
   const stats = useMemo(() => resolveLandingManifestStats(manifest), [manifest]);
-
-  const featuredPresets = useMemo(() => {
-    const wantedIds = [
-      'vancouver-kamloops',
-      'calgary-banff',
-      'toronto-ottawa',
-      'ottawa-montreal',
-      'halifax-moncton',
-    ];
-    const byId = new Map(PAN_CANADIAN_CORRIDOR_PRESETS.map((p) => [p.id, p]));
-    const picked = wantedIds
-      .map((id) => byId.get(id))
-      .filter((p): p is CorridorPreset => Boolean(p));
-    return picked.length >= 3 ? picked : PAN_CANADIAN_CORRIDOR_PRESETS.slice(0, 5);
-  }, []);
 
   const selectedPreset = useMemo(
     () =>
@@ -157,91 +170,106 @@ export function LandingPage({
     };
   }, [selectedPreset]);
 
-  const previewMapZoom = selectedPreset?.id === 'calgary-banff' ? 8 : 6;
+  const previewMapZoom = selectedPreset?.id === 'ab-calgary-banff' ? 8 : 6;
+
+  // Endpoint-only preview overlay from real PAN_CANADIAN_CORRIDOR_PRESETS coordinates
+  const previewRoute = useMemo<RouteData | null>(() => {
+    if (!selectedPreset) return null;
+    return {
+      id: `landing-preview-${selectedPreset.id}`,
+      origin: {
+        id: `preview-origin-${selectedPreset.id}`,
+        displayName: selectedPreset.originName,
+        shortName: selectedPreset.originName,
+        provinceCode: selectedPreset.originProvince,
+        coordinates: selectedPreset.originCoords,
+        source: 'regional_hub',
+      },
+      destination: {
+        id: `preview-dest-${selectedPreset.id}`,
+        displayName: selectedPreset.destinationName,
+        shortName: selectedPreset.destinationName,
+        provinceCode: selectedPreset.destinationProvince,
+        coordinates: selectedPreset.destinationCoords,
+        source: 'regional_hub',
+      },
+      distanceKm: haversineDistanceKm(
+        selectedPreset.originCoords,
+        selectedPreset.destinationCoords
+      ),
+      durationMinutes: 0,
+      geometry: [selectedPreset.originCoords, selectedPreset.destinationCoords],
+      highwayCorridors: [selectedPreset.highwayLabel],
+      steps: [],
+      sourceLabel: 'Corridor endpoints preview',
+      fetchedAt: '',
+    };
+  }, [selectedPreset]);
 
   return (
-    <div className="min-h-dvh bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Zone-disciplined 3-zone top bar */}
-      <header className="sticky top-0 z-50 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single text wordmark */}
+    <div className="min-h-dvh bg-[var(--ra-canvas)] text-[var(--ra-ink)]">
+      {/* Strict 3-zone sticky top bar */}
+      <header className="sticky top-0 z-50 bg-[var(--ra-canvas)]/92 backdrop-blur-md border-b border-[var(--ra-border)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-2 sm:gap-8">
           <a
             href="#top"
-            className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded"
+            className="inline-flex items-center gap-2 sm:gap-2.5 text-base sm:text-lg font-bold tracking-tight text-[var(--ra-ink)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)] rounded-lg"
           >
-            RoadAhead
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#0B1224] dark:bg-[#2563EB] text-white inline-flex items-center justify-center shrink-0">
+              <Compass className="w-4 h-4" strokeWidth={2.1} aria-hidden="true" />
+            </span>
+            <span>RoadAhead</span>
           </a>
 
-          {/* Zone 2: 4 concise single-line text nav links */}
           <nav
             aria-label="Landing navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-400"
+            className="hidden md:flex items-center gap-8 text-sm font-medium text-[var(--ra-ink-muted)]"
           >
-            <a
-              href="#how-it-works"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              How It Works
-            </a>
-            <a
-              href="#features"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Features
-            </a>
-            <a
-              href="#offline-data"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Offline Data
-            </a>
-            <a
-              href="#data-sources"
-              className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Data Sources
-            </a>
+            {NAV_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="hover:text-[var(--ra-ink)] transition-colors whitespace-nowrap shrink-0 underline-offset-8 hover:underline decoration-[var(--ra-forest)]"
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
-          {/* Zone 3: 1 primary CTA (plus compact mobile menu trigger on small screens) */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={onStartExploring}
               data-testid="landing-nav-start-btn"
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+              aria-label="Start Exploring"
+              className="min-h-[40px] px-3 sm:px-5 py-2 rounded-lg bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)] focus-visible:ring-offset-2"
             >
-              Start Exploring
+              <span className="min-[360px]:hidden">Explore</span>
+              <span className="hidden min-[360px]:inline">Start Exploring</span>
             </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
-              className="md:hidden min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="md:hidden min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-[var(--ra-ink)] hover:bg-[var(--ra-sage)]"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile dropdown nav */}
         {mobileMenuOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-3 flex flex-col gap-1"
+            className="md:hidden border-t border-[var(--ra-border)] bg-[var(--ra-canvas)] px-4 py-3 flex flex-col gap-1"
           >
-            {[
-              { href: '#how-it-works', label: 'How It Works' },
-              { href: '#features', label: 'Features' },
-              { href: '#offline-data', label: 'Offline Data' },
-              { href: '#data-sources', label: 'Data Sources' },
-            ].map((item) => (
+            {NAV_LINKS.map((item) => (
               <a
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="min-h-[44px] px-2 flex items-center text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400"
+                className="min-h-[44px] px-2 flex items-center text-sm font-medium text-[var(--ra-ink)] hover:text-[var(--ra-forest-text)]"
               >
                 {item.label}
               </a>
@@ -252,7 +280,7 @@ export function LandingPage({
                 setMobileMenuOpen(false);
                 onToggleTheme();
               }}
-              className="min-h-[44px] px-2 flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400 text-left"
+              className="min-h-[44px] px-2 flex items-center gap-2 text-sm font-medium text-[var(--ra-ink-muted)] text-left"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Night Driving Mode'}</span>
@@ -262,36 +290,57 @@ export function LandingPage({
       </header>
 
       <main id="top">
-        {/* Hero Section */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-12 lg:pb-16">
-          <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-            <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide">
-                Canada Highway Companion · 10 Provinces &amp; 3 Territories
+        {/* 1. Full-Bleed Editorial Travel Hero */}
+        <section className="relative w-full min-h-[540px] sm:min-h-[600px] lg:min-h-[660px] flex items-end overflow-hidden bg-[#0B1224]">
+          <ImageWithFallback
+            src={HERO_HIGHWAY_IMG}
+            alt="Canadian divided highway curving through pine forests toward snow-dusted mountain peaks at golden hour"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+            fallbackTitle="Across Canada's Highways"
+            fallbackSubtitle="From mountain passes and lakefronts to quiet roadside stops"
+          />
+          {/* Measured deep-navy atmospheric scrim for crisp WCAG AA legibility */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-[#070C18]/92 via-[#0B1224]/55 to-[#0B1224]/18"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#070C18]/80 via-[#0B1224]/30 to-transparent"
+          />
+
+          <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-24 pb-12 sm:pb-16 lg:pb-20">
+            <div className="max-w-3xl space-y-6">
+              <p className="text-xs sm:text-sm font-medium text-[#BFDBFE] tracking-wide">
+                Travel discovery across Canada · 10 provinces &amp; 3 territories
               </p>
 
               <h1
-                className="font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.08]"
+                className="font-display font-medium text-white leading-[1.03] tracking-tight"
                 style={{
-                  fontSize: 'clamp(2.25rem, 4.4vw, 3.6rem)',
+                  fontSize: 'clamp(2.55rem, 5.4vw, 4.75rem)',
                   textWrap: 'balance',
                 }}
               >
-                Find the right place to stop on your journey.
+                Find the right place to{' '}
+                <span className="font-display italic font-normal text-[#60A5FA]">
+                  stop
+                </span>{' '}
+                on your journey.
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                Discover fuel, food, rest areas, washrooms and places worth exploring along
-                your route. RoadAhead helps you know what&apos;s coming up before you reach
-                the next stop.
+              <p className="text-base sm:text-lg text-[#E2E8F0] leading-relaxed max-w-xl">
+                Turn-by-turn navigation gets you from A to B. RoadAhead reveals the worthwhile
+                roadside stops in between — fuel, EV charging, rest areas, washrooms, food
+                stops, hotels, and truck stops — before you pass the exit.
               </p>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={onStartExploring}
                   data-testid="landing-hero-start-btn"
-                  className="min-h-[48px] px-6 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                  className="min-h-[50px] px-7 py-3 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1224]"
                 >
                   <span>Start Exploring</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -300,88 +349,301 @@ export function LandingPage({
                   type="button"
                   onClick={onOpenRoutePlanner}
                   data-testid="landing-hero-plan-btn"
-                  className="min-h-[48px] px-5 py-3 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                  className="min-h-[50px] px-6 py-3 rounded-lg border border-white/30 bg-[#0B1224]/45 hover:bg-white/15 backdrop-blur-sm text-white text-sm font-semibold inline-flex items-center justify-center gap-2.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
-                  <Route className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                  <Route className="w-4 h-4 text-[#93C5FD]" aria-hidden="true" />
                   <span>Plan a Route</span>
                 </button>
               </div>
 
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                No account required · Works offline with regional packs · Powered by OpenStreetMap (ODbL 1.0)
+              <p className="text-xs text-[#CBD5E1] pt-1">
+                No sign-in required · Optional Google account · OpenStreetMap (ODbL 1.0)
               </p>
-            </div>
-
-            <div className="lg:col-span-6">
-              <div className="relative h-full min-h-[260px] sm:min-h-[340px] lg:min-h-[410px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
-                <ImageWithFallback
-                  src={HERO_HIGHWAY_IMG}
-                  alt="Divided Canadian highway curving through pine forests and Rocky Mountain foothills at golden hour"
-                  className="w-full h-full object-cover"
-                  fallbackTitle="Across Canada's Highways"
-                  fallbackSubtitle="Trans-Canada, 401, Coquihalla, QEII, and regional corridors"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-5 text-white">
-                  <p className="text-xs text-slate-200">
-                    Real highway corridors · Exit-aware stop discovery
-                  </p>
-                  <p className="text-sm font-semibold mt-0.5">
-                    Built for long drives between Canadian cities and mountain passes.
-                  </p>
-                </div>
-              </div>
             </div>
           </div>
+        </section>
 
-          {/* Full-width factual proof strip directly beneath hero split */}
-          <div className="mt-10 pt-8 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 lg:grid-cols-4 gap-6">
-            <div>
-              <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-slate-50">
+        {/* 2. Open Unboxed Proof Ledger (no bordered KPI boxes) */}
+        <section aria-label="Bundled dataset coverage" className="bg-[var(--ra-canvas)] border-b border-[var(--ra-border)]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-10 sm:py-12 grid grid-cols-2 lg:grid-cols-4 gap-y-8 gap-x-8 lg:divide-x divide-[var(--ra-border-soft)]">
+            <div className="lg:pr-6">
+              <p className="font-display text-3xl sm:text-4xl font-medium tabular-nums text-[var(--ra-ink)]">
                 {stats ? stats.totalServices.toLocaleString() : '96,277'}
               </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                Mapped highway &amp; roadside services
+              <p className="text-xs sm:text-sm text-[var(--ra-ink-muted)] mt-1.5 leading-snug">
+                Mapped roadside services across 7 bundled categories
               </p>
             </div>
-            <div>
-              <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-slate-50">
+            <div className="lg:px-8">
+              <p className="font-display text-3xl sm:text-4xl font-medium tabular-nums text-[var(--ra-ink)]">
                 {stats ? stats.totalExits.toLocaleString() : '6,748'}
               </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                Tagged motorway exits &amp; junctions
+              <p className="text-xs sm:text-sm text-[var(--ra-ink-muted)] mt-1.5 leading-snug">
+                Canadian highway exits &amp; interchanges
               </p>
             </div>
-            <div>
-              <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-slate-50">
+            <div className="lg:px-8">
+              <p className="font-display text-3xl sm:text-4xl font-medium tabular-nums text-[var(--ra-ink)]">
                 {stats ? `${stats.regionCount} / 13` : '13 / 13'}
               </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                Provinces &amp; territories packaged
+              <p className="text-xs sm:text-sm text-[var(--ra-ink-muted)] mt-1.5 leading-snug">
+                Provinces &amp; territories in offline packs
               </p>
             </div>
-            <div>
-              <p className="text-2xl sm:text-3xl font-bold font-mono text-slate-900 dark:text-slate-50">
+            <div className="lg:pl-8">
+              <p className="font-display text-3xl sm:text-4xl font-medium tabular-nums text-[var(--ra-ink)]">
                 {stats ? formatMegabytes(stats.totalBytes) : '8.6 MB'}
               </p>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+              <p className="text-xs sm:text-sm text-[var(--ra-ink-muted)] mt-1.5 leading-snug">
                 Total offline archive ({stats?.latestSnapshot ?? '2026-12-18'})
               </p>
             </div>
           </div>
         </section>
 
-        {/* Live Product / Map Preview using real RoadAhead CanadaMap */}
-        <section className="bg-slate-50 dark:bg-slate-900/60 border-y border-slate-200/80 dark:border-slate-800/80 py-14 lg:py-20">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-              <div className="space-y-2 max-w-2xl">
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-                  Preview a real Canadian corridor
+        {/* 3. Editorial Alternating Travel Spreads (zero SaaS card boxes!) */}
+        <section id="discover" className="bg-[var(--ra-canvas)] py-20 lg:py-28">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 space-y-20 lg:space-y-28">
+            {/* Section Opening Statement */}
+            <div className="grid lg:grid-cols-12 gap-6 lg:gap-12 items-end pb-10 border-b border-[var(--ra-border)]">
+              <div className="lg:col-span-7 space-y-3">
+                <p className="text-xs font-semibold text-[var(--ra-forest-text)] tracking-wide">
+                  What makes a journey memorable
+                </p>
+                <h2
+                  className="font-display text-3xl sm:text-5xl font-medium text-[var(--ra-ink)] leading-[1.08] tracking-tight"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Worthwhile stops, not just{' '}
+                  <span className="editorial-accent">pins</span> on a map.
                 </h2>
-                <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Below is the live Leaflet map used inside RoadAhead. Select a highway
-                  corridor to reposition the view, then open it in the explorer to calculate
-                  the route and load upcoming exits and stops.
+              </div>
+              <div className="lg:col-span-5">
+                <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+                  Every category below reflects what RoadAhead actually loads today — seven
+                  essential roadside categories ship in our regional datasets, while nine
+                  outdoor and scenic categories are planned but not yet ingested.
+                </p>
+              </div>
+            </div>
+
+            {/* Spread 1: Scenic & Outdoor (Large Photo Left, Editorial Text Right) */}
+            <div className="grid lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+              <div className="lg:col-span-7">
+                <div className="aspect-[4/3] sm:aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[var(--ra-sage)]">
+                  <ImageWithFallback
+                    src={SCENIC_VIEWPOINT_IMG}
+                    alt="Wooden roadside viewpoint overlooking a turquoise Canadian glacial lake, pine forest, shoreline beach, and picnic table"
+                    className="w-full h-full object-cover object-center"
+                    fallbackTitle="Scenic Viewpoints, Beaches & Parks"
+                    fallbackSubtitle="Planned outdoor stop categories not yet included in current datasets"
+                  />
+                </div>
+              </div>
+              <div className="lg:col-span-5 space-y-5">
+                <p className="text-xs font-medium text-[var(--ra-ink-subtle)]">
+                  01 · Roadmap · Not yet in datasets or live queries
+                </p>
+                <h3
+                  className="font-display text-2xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.12]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Scenic viewpoints, beaches &amp; parks
+                </h3>
+                <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+                  Canada&apos;s best stops are often a quiet glacial overlook or a shoreline
+                  picnic table. Definitions for nine outdoor categories — viewpoints, beaches,
+                  parks, attractions, picnic sites, campsites, drinking water, showers, and
+                  playgrounds — exist in the app interface, but data ingestion is not yet
+                  active in our regional packs or live Overpass queries.
+                </p>
+                <p className="text-xs text-[var(--ra-ink-subtle)] pt-2 border-t border-[var(--ra-border-soft)]">
+                  Shown here honestly as planned scope — never populated with placeholder places.
+                </p>
+              </div>
+            </div>
+
+            {/* Spread 2: Food Stops (Editorial Text Left, Large Photo Right) */}
+            <div className="grid lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+              <div className="lg:col-span-5 space-y-5 order-2 lg:order-1">
+                <p className="text-xs font-medium text-[var(--ra-forest-text)]">
+                  02 · Included in offline packs
+                </p>
+                <h3
+                  className="font-display text-2xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.12]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Food stops &amp; roadside dining
+                </h3>
+                <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+                  Skip guessing at the next cloverleaf. Browse mapped restaurants and quick
+                  stops near upcoming highway exits directly from your downloaded provincial
+                  snapshot — filtered by distance ahead and detour effort.
+                </p>
+                <div className="pt-3 border-t border-[var(--ra-border-soft)] flex items-baseline gap-3">
+                  <Utensils className="w-4 h-4 text-[#C2410C] dark:text-[#FDBA74] shrink-0 translate-y-0.5" aria-hidden="true" />
+                  <span className="font-mono tabular-nums text-lg font-semibold text-[var(--ra-ink)]">
+                    {stats ? stats.byCategory.restaurant.toLocaleString() : '56,049'}
+                  </span>
+                  <span className="text-xs text-[var(--ra-ink-subtle)]">
+                    mapped food stops nationwide
+                  </span>
+                </div>
+              </div>
+              <div className="lg:col-span-7 order-1 lg:order-2">
+                <div className="aspect-[4/3] sm:aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[var(--ra-sage)]">
+                  <ImageWithFallback
+                    src={ROADSIDE_CAFE_IMG}
+                    alt="Wooden roadside bakery and coffee patio nestled beside evergreens along a mountain highway in Canada"
+                    className="w-full h-full object-cover object-center"
+                    fallbackTitle="Food Stops & Restaurants"
+                    fallbackSubtitle="Mapped restaurants and fast-food stops near highway exits"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Spread 3: EV Charging & Rest Areas (Large Photo Left, Editorial Text Right) */}
+            <div className="grid lg:grid-cols-12 gap-8 lg:gap-14 items-center">
+              <div className="lg:col-span-7">
+                <div className="aspect-[4/3] sm:aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[var(--ra-sage)]">
+                  <ImageWithFallback
+                    src={EV_REST_IMG}
+                    alt="EV fast charging stalls and timber rest pavilion surrounded by fir trees in Canada"
+                    className="w-full h-full object-cover object-center"
+                    fallbackTitle="EV Charging & Rest Areas"
+                    fallbackSubtitle="Charging stations and quiet highway rest stops"
+                  />
+                </div>
+              </div>
+              <div className="lg:col-span-5 space-y-5">
+                <p className="text-xs font-medium text-[var(--ra-forest-text)]">
+                  03 · Included in offline packs
+                </p>
+                <h3
+                  className="font-display text-2xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.12]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  EV charging &amp; quiet rest areas
+                </h3>
+                <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+                  Spot charging stations with connector types, stall counts, and power ratings
+                  where mapped in OpenStreetMap — paired with highway rest areas for an easy
+                  stretch break between long stretches.
+                </p>
+                <div className="pt-3 border-t border-[var(--ra-border-soft)] flex flex-wrap items-center gap-x-6 gap-y-2">
+                  <div className="flex items-baseline gap-2">
+                    <Zap className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 translate-y-0.5" aria-hidden="true" />
+                    <span className="font-mono tabular-nums text-lg font-semibold text-[var(--ra-ink)]">
+                      {stats ? stats.byCategory.ev.toLocaleString() : '4,138'}
+                    </span>
+                    <span className="text-xs text-[var(--ra-ink-subtle)]">EV stations</span>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <Trees className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 translate-y-0.5" aria-hidden="true" />
+                    <span className="font-mono tabular-nums text-lg font-semibold text-[var(--ra-ink)]">
+                      {stats ? stats.byCategory.restArea.toLocaleString() : '1,280'}
+                    </span>
+                    <span className="text-xs text-[var(--ra-ink-subtle)]">rest areas</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Open 4-Column Practical Services Ledger (no boxed cards!) */}
+            <div className="pt-12 border-t border-[var(--ra-border)] space-y-8">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-2xl font-medium text-[var(--ra-ink)]">
+                  Plus every roadside essential in offline packs
+                </h3>
+                <span className="text-xs text-[var(--ra-ink-subtle)]">
+                  Counts from latest bundled snapshot ({stats?.latestSnapshot ?? '2026-12-18'})
+                </span>
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10">
+                <div className="pt-5 border-t border-[var(--ra-border-soft)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Fuel className="w-4 h-4 text-[var(--ra-forest-text)]" aria-hidden="true" />
+                    <span className="font-mono tabular-nums text-sm font-semibold text-[var(--ra-ink)]">
+                      {stats ? stats.byCategory.fuel.toLocaleString() : '12,370'}
+                    </span>
+                  </div>
+                  <h4 className="text-base font-semibold text-[var(--ra-ink)]">Fuel Stations</h4>
+                  <p className="text-sm text-[var(--ra-ink-muted)] leading-relaxed">
+                    Gas and diesel stops mapped before remote stretches. Pump prices are never
+                    guessed.
+                  </p>
+                </div>
+
+                <div className="pt-5 border-t border-[var(--ra-border-soft)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Bath className="w-4 h-4 text-[#334155] dark:text-[#CBD5E1]" aria-hidden="true" />
+                    <span className="font-mono tabular-nums text-sm font-semibold text-[var(--ra-ink)]">
+                      {stats ? stats.byCategory.washroom.toLocaleString() : '15,284'}
+                    </span>
+                  </div>
+                  <h4 className="text-base font-semibold text-[var(--ra-ink)]">Washrooms</h4>
+                  <p className="text-sm text-[var(--ra-ink-muted)] leading-relaxed">
+                    Public washrooms plus stops tagged with toilets, accessibility, and hours
+                    where mapped.
+                  </p>
+                </div>
+
+                <div className="pt-5 border-t border-[var(--ra-border-soft)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <BedDouble className="w-4 h-4 text-[#1E3A8A] dark:text-[#93C5FD]" aria-hidden="true" />
+                    <span className="font-mono tabular-nums text-sm font-semibold text-[var(--ra-ink)]">
+                      {stats ? stats.byCategory.hotel.toLocaleString() : '6,949'}
+                    </span>
+                  </div>
+                  <h4 className="text-base font-semibold text-[var(--ra-ink)]">Accommodation</h4>
+                  <p className="text-sm text-[var(--ra-ink-muted)] leading-relaxed">
+                    Hotels and motels near highways for multi-day trips, late arrivals, or
+                    weather stops.
+                  </p>
+                </div>
+
+                <div className="pt-5 border-t border-[var(--ra-border-soft)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Truck className="w-4 h-4 text-[#0F172A] dark:text-[#94A3B8]" aria-hidden="true" />
+                    <span className="font-mono tabular-nums text-sm font-semibold text-[var(--ra-ink)]">
+                      {stats ? stats.byCategory.truckStop.toLocaleString() : '207'}
+                    </span>
+                  </div>
+                  <h4 className="text-base font-semibold text-[var(--ra-ink)]">Truck Stops</h4>
+                  <p className="text-sm text-[var(--ra-ink-muted)] leading-relaxed">
+                    Highway service plazas and commercial vehicle stops with diesel and parking
+                    details when tagged.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Deep-Navy Signature Corridor Experience */}
+        <section id="corridor" className="bg-[#0B1224] dark:bg-[#070C18] text-white py-20 lg:py-28">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 space-y-10">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <p className="text-xs font-medium text-[#93C5FD] tracking-wide">
+                  Corridor-first route planning
+                </p>
+                <h2
+                  className="font-display text-3xl sm:text-5xl font-medium text-white leading-[1.08] tracking-tight"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Built around your{' '}
+                  <span className="font-display italic font-normal text-[#60A5FA]">
+                    route,
+                  </span>{' '}
+                  not a crowded city map.
+                </h2>
+                <p className="text-sm sm:text-base text-[#B8C4D8] leading-relaxed">
+                  Pick a corridor and choose a 5, 15, or 30 km search width. RoadAhead groups
+                  what&apos;s ahead into direct highway stops, exit-adjacent stops, and
+                  optional detours.
                 </p>
               </div>
               {selectedPreset && (
@@ -389,19 +651,19 @@ export function LandingPage({
                   type="button"
                   onClick={() => onLaunchCorridor(selectedPreset)}
                   data-testid="landing-launch-corridor-btn"
-                  className="min-h-[44px] px-4 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap self-start lg:self-auto"
+                  className="w-full sm:w-auto max-w-full min-h-[48px] px-6 py-3 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-normal text-center leading-snug self-start lg:self-auto"
                 >
-                  <span>Open {selectedPreset.originName} to {selectedPreset.destinationName}</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  <span>Open {selectedPreset.title}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            {/* Corridor selector buttons */}
+            {/* Clean Underline Corridor Tab Strip (no pill buttons) */}
             <div
               role="group"
               aria-label="Preview Canadian highway corridors"
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+              className="flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-[#253454]"
             >
               {featuredPresets.map((preset) => {
                 const isSelected = preset.id === selectedPreset?.id;
@@ -410,21 +672,21 @@ export function LandingPage({
                     key={preset.id}
                     type="button"
                     onClick={() => setSelectedPresetId(preset.id)}
-                    className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors ${
+                    className={`min-h-[48px] pb-3 pt-2 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors -mb-px ${
                       isSelected
-                        ? 'bg-emerald-700 border-emerald-700 text-white'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'border-[#60A5FA] text-white'
+                        : 'border-transparent text-[#95A5BF] hover:text-white'
                     }`}
                   >
-                    {preset.originName} – {preset.destinationName}
+                    {preset.title}
                   </button>
                 );
               })}
             </div>
 
-            {/* Real CanadaMap frame */}
-            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
-              <div className="h-[340px] sm:h-[420px] w-full relative">
+            {/* Full-Width Interactive Map Showcase */}
+            <div className="rounded-2xl overflow-hidden border border-[#253454] bg-[#111A30] shadow-2xl">
+              <div className="h-[340px] sm:h-[460px] w-full relative">
                 <CanadaMap
                   center={previewMapCenter}
                   zoom={previewMapZoom}
@@ -432,353 +694,212 @@ export function LandingPage({
                   exits={[]}
                   showExits={false}
                   selectedLocationId={null}
-                  activeRoute={null}
+                  activeRoute={previewRoute}
                   userLocation={IDLE_USER_LOCATION}
                   onSelectLocation={() => {}}
                   onRequestUserLocation={onStartExploring}
                   onResetCanadaView={() => setSelectedPresetId(featuredPresets[0]?.id ?? '')}
                 />
               </div>
-              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-                <span>
+              <div className="px-5 py-4 border-t border-[#253454] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#B8C4D8]">
+                <span className="font-medium text-white">
                   {selectedPreset
                     ? `${selectedPreset.title} · ${selectedPreset.highwayLabel} · ${selectedPreset.provinceLabel}`
-                    : 'Canada highway network'}
+                    : 'Canadian highway network'}
                 </span>
                 <span>
-                  Live map tiles by OpenStreetMap · Route &amp; stop queries run inside the explorer
+                  Direct endpoint preview · Open corridor to calculate driving route &amp; load stops
                 </span>
               </div>
             </div>
           </div>
         </section>
 
-        {/* How It Works */}
-        <section id="how-it-works" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-          <div className="max-w-2xl space-y-2 mb-10">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              How RoadAhead works
-            </h2>
-            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-              Designed to help drivers check upcoming exits and facilities before merging off
-              the highway — with transparent data sources and zero account setup.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-8 lg:gap-10">
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-              <p className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                01
-              </p>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Plan your corridor
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Enter an origin and destination anywhere in Canada. RoadAhead detects the
-                exact provinces and territories your route crosses and sets a configurable
-                5, 15, or 30 km search corridor.
-              </p>
-            </div>
-
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-              <p className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                02
-              </p>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Know what&apos;s ahead before the exit
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Stops are separated into direct highway services, exit-associated stops, and
-                off-route detours so city clutter stays out of the way. Missing tags always
-                read Unavailable — never guessed.
-              </p>
-            </div>
-
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-              <p className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                03
-              </p>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Drive with offline reliability
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Download provincial snapshot packs once for instant lookups when cell service
-                drops on remote stretches. In foreground live journeys, spoken alerts announce
-                approaching stops along your route.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* Feature Sections — Asymmetric Bento */}
+        {/* 5. Open 3-Step Editorial How It Works */}
         <section
-          id="features"
-          className="bg-slate-50 dark:bg-slate-900/60 border-y border-slate-200/80 dark:border-slate-800/80 py-16 lg:py-20"
+          id="how-it-works"
+          className="bg-[var(--ra-sage)] border-b border-[var(--ra-border)] py-20 lg:py-24"
         >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-            <div className="max-w-2xl space-y-2">
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-                Every stop you need along the highway
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+            <div className="max-w-2xl space-y-3 mb-14">
+              <h2
+                className="font-display text-3xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.12]"
+                style={{ textWrap: 'balance' }}
+              >
+                Built for calm planning before you{' '}
+                <span className="editorial-accent">head out</span>
               </h2>
-              <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                Current counts below come directly from our verified OpenStreetMap regional
-                packs. Categories marked planned are scoped for our next open-data releases.
+              <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+                Start browsing immediately as a guest — no signup wall before seeing the map.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {/* Feature spotlight: EV & Rest Areas with clean real image */}
-              <article className="md:col-span-2 lg:col-span-2 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 grid sm:grid-cols-2 items-stretch">
-                <div className="min-h-[220px] sm:min-h-full bg-slate-100 dark:bg-slate-800">
-                  <ImageWithFallback
-                    src={EV_REST_IMG}
-                    alt="EV fast charging stalls and timber highway rest pavilion surrounded by fir trees in Canada"
-                    className="w-full h-full object-cover"
-                    fallbackTitle="EV Charging & Rest Areas"
-                    fallbackSubtitle="Connector types, stalls, and rest stops along Canadian routes"
-                  />
-                </div>
-                <div className="p-6 flex flex-col justify-between gap-4">
-                  <div className="space-y-2.5">
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                      Live in regional packs ·{' '}
-                      <span className="font-mono">
-                        {stats
-                          ? `${(stats.byCategory.ev + stats.byCategory.restArea).toLocaleString()} mapped`
-                          : '5,221 mapped'}
-                      </span>
-                    </p>
-                    <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                      EV Charging &amp; Rest Areas
-                    </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                      Check mapped charging stations with connector types, stall counts, and
-                      max power ratings where tagged in OpenStreetMap — alongside highway rest
-                      areas and service centres for safe stretch breaks.
-                    </p>
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Zap className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-                      {stats ? `${stats.byCategory.ev.toLocaleString()} EV stations` : '3,941 EV stations'}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Trees className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" aria-hidden="true" />
-                      {stats ? `${stats.byCategory.restArea.toLocaleString()} rest areas` : '1,280 rest areas'}
-                    </span>
-                  </div>
-                </div>
-              </article>
-
-              {/* Fuel & Truck Stops */}
-              <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between gap-4">
-                <div className="space-y-2.5">
-                  <Fuel className="w-5 h-5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                    Fuel &amp; Truck Stops
-                  </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Find gas stations, diesel availability, and HGV-tagged truck stops ahead.
-                    Station-level pump prices are never guessed; regional averages await
-                    clearly labelled official feeds.
-                  </p>
-                </div>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  {stats
-                    ? `${stats.byCategory.fuel.toLocaleString()} fuel · ${stats.byCategory.truckStop.toLocaleString()} truck stops`
-                    : '11,980 fuel · 217 truck stops'}
+            <div className="grid md:grid-cols-3 gap-10 lg:gap-14">
+              <div className="pt-6 border-t border-[var(--ra-border)] space-y-3">
+                <p className="font-display text-3xl text-[var(--ra-forest-text)] tabular-nums">
+                  01
                 </p>
-              </article>
-
-              {/* Food & Cafes */}
-              <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between gap-4">
-                <div className="space-y-2.5">
-                  <Utensils className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                    Food, Cafés &amp; Quick Stops
-                  </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Filter restaurants, quick-service spots, and roadside cafés near highway
-                    exits. Restaurant ratings are intentionally omitted until a permitted,
-                    properly licensed review feed is connected.
-                  </p>
-                </div>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  {stats
-                    ? `${stats.byCategory.restaurant.toLocaleString()} mapped food stops`
-                    : '65,653 mapped food stops'}
+                <h3 className="text-lg font-semibold text-[var(--ra-ink)]">
+                  Pick your journey
+                </h3>
+                <p className="text-sm text-[var(--ra-ink-muted)] leading-relaxed">
+                  Enter an origin and destination anywhere in Canada, choose a classic highway
+                  corridor, or explore near your location with a 5, 15, or 30 km search width.
                 </p>
-              </article>
+              </div>
 
-              {/* Washrooms */}
-              <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between gap-4">
-                <div className="space-y-2.5">
-                  <Bath className="w-5 h-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                    Public Washrooms
-                  </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Spot standalone public washrooms as well as service stops tagged with
-                    toilets, accessibility, and 24/7 hours when documented in OpenStreetMap.
-                  </p>
-                </div>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  {stats
-                    ? `${stats.byCategory.washroom.toLocaleString()} standalone washrooms`
-                    : '14,786 standalone washrooms'}
+              <div className="pt-6 border-t border-[var(--ra-border)] space-y-3">
+                <p className="font-display text-3xl text-[var(--ra-forest-text)] tabular-nums">
+                  02
                 </p>
-              </article>
-
-              {/* Hotels & Overnight */}
-              <article className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-col justify-between gap-4">
-                <div className="space-y-2.5">
-                  <BedDouble className="w-5 h-5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                    Hotels &amp; Overnight Stays
-                  </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Compare motels and hotels along your highway corridor for late-night
-                    stops, multi-day trips, and weather delays across all 13 regions.
-                  </p>
-                </div>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  {stats
-                    ? `${stats.byCategory.hotel.toLocaleString()} hotels & motels`
-                    : '7,096 hotels & motels'}
+                <h3 className="text-lg font-semibold text-[var(--ra-ink)]">
+                  See what&apos;s ahead
+                </h3>
+                <p className="text-sm text-[var(--ra-ink-muted)] leading-relaxed">
+                  Browse fuel, EV charging, washrooms, rest areas, hotels, truck stops, and
+                  food stops from regional packs, with optional live Overpass refresh and
+                  spoken cues in foreground Live Journey mode.
                 </p>
-              </article>
+              </div>
 
-              {/* Attractions & Road Conditions Roadmap Banner */}
-              <article className="md:col-span-2 lg:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 grid md:grid-cols-2 gap-6 items-start">
-                <div className="space-y-2">
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                    Planned open-data expansion
-                  </p>
-                  <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                    Beaches, Parks, Viewpoints &amp; Provincial 511 Road Conditions
-                  </h3>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Our data expansion roadmap prioritizes zero-cost open sources: adding
-                    OpenStreetMap beaches, parks, viewpoints, and attractions to the 13
-                    regional packs, pairing official NRCan EV data and Parks Canada points,
-                    and wiring live DriveBC Open511, Ontario 511, and 511 Alberta closures as
-                    separate overlays.
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-4 text-xs text-slate-600 dark:text-slate-400 md:pt-5">
-                  <div className="space-y-1">
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">
-                      Next dataset rebuild
-                    </p>
-                    <p>Beaches, parks, picnic sites &amp; scenic viewpoints (ODbL 1.0)</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">
-                      Separate live feeds
-                    </p>
-                    <p>DriveBC Open511, Ontario 511 &amp; Alberta 511 construction alerts</p>
-                  </div>
-                </div>
-              </article>
+              <div className="pt-6 border-t border-[var(--ra-border)] space-y-3">
+                <p className="font-display text-3xl text-[var(--ra-forest-text)] tabular-nums">
+                  03
+                </p>
+                <h3 className="text-lg font-semibold text-[var(--ra-ink)]">
+                  Save for low signal
+                </h3>
+                <p className="text-sm text-[var(--ra-ink-muted)] leading-relaxed">
+                  Bookmark stops and routes on your device, and download provincial packs for
+                  quick lookups when highway reception fades. Install as a lightweight web app
+                  from your browser.
+                </p>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Route Intelligence & Offline Regional Data */}
-        <section id="offline-data" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-            <div className="lg:col-span-5 space-y-5">
-              <div className="space-y-2">
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-                  Built for patchy highway reception
+        {/* 6. Honest Offline vs. Online + Regional Pack Table */}
+        <section id="offline-data" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-20 lg:py-28">
+          <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+            <div className="lg:col-span-6 min-w-0 space-y-8">
+              <div className="space-y-3">
+                <h2
+                  className="font-display text-3xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.12]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Clear about what works{' '}
+                  <span className="editorial-accent">offline</span>
                 </h2>
-                <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Download only the provinces and territories you drive through. Each pack is
-                  gzip-compressed, integrity-verified with SHA-256, and stored locally in your
-                  browser&apos;s IndexedDB for instant offline lookups.
+                <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+                  RoadAhead helps you prepare for stretches with patchy cell service — without
+                  pretending every live web feature runs without a connection.
                 </p>
               </div>
 
-              <ul className="space-y-3 text-sm text-slate-700 dark:text-slate-300">
-                <li className="flex items-start gap-2.5">
-                  <Signpost className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>
-                    Exits are linked to parent highway numbers from OpenStreetMap ways and
-                    route relations — ambiguous interchanges stay unlabelled instead of guessed.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Navigation className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>
-                    Foreground Live Journey mode tracks GPS along your planned route with
-                    spoken stop announcements and Wake Lock screen support when available.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Truck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>
-                    Install RoadAhead to your mobile Home Screen as a lightweight Progressive
-                    Web App. Note: web browsers suspend GPS when backgrounded or locked.
-                  </span>
-                </li>
-              </ul>
+              <div className="grid sm:grid-cols-2 gap-8 pt-2">
+                <div className="space-y-3.5">
+                  <p className="text-xs font-semibold text-[var(--ra-forest-text)] inline-flex items-center gap-1.5">
+                    <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Offline after pack download</span>
+                  </p>
+                  <ul className="space-y-3 text-sm text-[var(--ra-ink)]">
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>7 bundled service categories &amp; highway exits inside downloaded provinces</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>Saved stops, saved routes, and previously cached map tiles</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>Installed app shell via service worker</span>
+                    </li>
+                  </ul>
+                </div>
 
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={onOpenOfflineSettings}
-                  className="min-h-[42px] px-4 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900 text-sm font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-2 transition-colors"
-                >
-                  <Database className="w-4 h-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-                  <span>Manage Offline Packs</span>
-                </button>
+                <div className="space-y-3.5">
+                  <p className="text-xs font-semibold text-[var(--ra-ink)] inline-flex items-center gap-1.5">
+                    <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Requires internet</span>
+                  </p>
+                  <ul className="space-y-3 text-sm text-[var(--ra-ink-muted)]">
+                    <li className="flex items-start gap-2.5">
+                      <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[var(--ra-ink-subtle)] shrink-0" aria-hidden="true" />
+                      <span>New route calculations &amp; place search (OSRM &amp; Nominatim)</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[var(--ra-ink-subtle)] shrink-0" aria-hidden="true" />
+                      <span>Live Overpass refresh for core highway categories &amp; exits</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[var(--ra-ink-subtle)] shrink-0" aria-hidden="true" />
+                      <span>Uncached map tiles &amp; optional Google account sign-in</span>
+                    </li>
+                  </ul>
+                </div>
               </div>
+
+              <p className="text-xs text-[var(--ra-ink-subtle)] leading-relaxed border-t border-[var(--ra-border-soft)] pt-5">
+                Regional packs are gzip-compressed, verified with SHA-256 checksums, and stored
+                locally in IndexedDB. Mobile browsers pause live GPS tracking when backgrounded
+                or locked.
+              </p>
+
+              <button
+                type="button"
+                onClick={onOpenOfflineSettings}
+                className="min-h-[44px] px-5 rounded-lg border border-[var(--ra-border)] bg-[var(--ra-surface)] hover:bg-[var(--ra-sage)] text-sm font-semibold text-[var(--ra-ink)] inline-flex items-center gap-2 transition-colors"
+              >
+                <Database className="w-4 h-4 text-[var(--ra-forest-text)]" aria-hidden="true" />
+                <span>Manage Offline Packs</span>
+              </button>
             </div>
 
-            <div className="lg:col-span-7">
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Sample regional offline pack sizes
+            <div className="lg:col-span-6 min-w-0">
+              <div className="border-t border-[var(--ra-border)] pt-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4">
+                  <h3 className="text-sm font-semibold text-[var(--ra-ink)]">
+                    Sample regional pack sizes
                   </h3>
-                  <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  <span className="text-xs text-[var(--ra-ink-subtle)] font-mono tabular-nums">
                     Snapshot {stats?.latestSnapshot ?? '2026-12-18'}
                   </span>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-500 dark:text-slate-400">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="border-b border-[var(--ra-border)] text-xs text-[var(--ra-ink-muted)]">
                       <tr>
-                        <th className="px-5 py-2.5 font-medium">Region</th>
-                        <th className="px-4 py-2.5 font-medium text-right">Services</th>
-                        <th className="px-4 py-2.5 font-medium text-right">Exits</th>
-                        <th className="px-5 py-2.5 font-medium text-right">Download</th>
+                        <th className="py-2.5 pr-3 font-medium">Region</th>
+                        <th className="py-2.5 px-2 font-medium text-right">Services</th>
+                        <th className="py-2.5 px-2 font-medium text-right">Exits</th>
+                        <th className="py-2.5 pl-3 font-medium text-right">Size</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <tbody className="divide-y divide-[var(--ra-border-soft)]">
                       {(stats?.sampleRegions ?? []).map((r) => (
                         <tr key={r.regionCode}>
-                          <td className="px-5 py-3 font-medium text-slate-900 dark:text-slate-100">
+                          <td className="py-3.5 pr-3 font-medium text-[var(--ra-ink)]">
                             {r.regionName || r.regionCode}{' '}
-                            <span className="text-xs font-mono text-slate-400">
+                            <span className="text-xs font-mono text-[var(--ra-ink-subtle)]">
                               {r.regionCode}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
+                          <td className="py-3.5 px-2 text-right font-mono tabular-nums text-[var(--ra-ink-muted)]">
                             {r.recordCount.toLocaleString()}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
+                          <td className="py-3.5 px-2 text-right font-mono tabular-nums text-[var(--ra-ink-muted)]">
                             {r.exitCount.toLocaleString()}
                           </td>
-                          <td className="px-5 py-3 text-right font-mono text-slate-700 dark:text-slate-300">
+                          <td className="py-3.5 pl-3 text-right font-mono tabular-nums text-[var(--ra-ink-muted)]">
                             {formatMegabytes(r.byteSize)}
                           </td>
                         </tr>
                       ))}
                       {!stats && (
                         <tr>
-                          <td colSpan={4} className="px-5 py-6 text-center text-xs text-slate-500">
+                          <td colSpan={4} className="py-8 text-center text-xs text-[var(--ra-ink-subtle)]">
                             Loading bundled regional dataset manifest...
                           </td>
                         </tr>
@@ -786,69 +907,74 @@ export function LandingPage({
                     </tbody>
                   </table>
                 </div>
-                <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
-                  <span>All 13 provinces &amp; territories available inside Settings.</span>
-                  <span className="font-mono">
-                    SHA-256 verified · ODbL-1.0
-                  </span>
+                <div className="pt-4 mt-2 border-t border-[var(--ra-border-soft)] text-xs text-[var(--ra-ink-subtle)] flex flex-wrap items-center justify-between gap-2">
+                  <span>All 13 regions available inside Settings.</span>
+                  <span className="font-mono">ODbL-1.0</span>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Data Transparency & Final CTA */}
+        {/* 7. Open Data Honesty & Closing Call to Action */}
         <section
           id="data-sources"
-          className="bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200/80 dark:border-slate-800/80 py-16 lg:py-20"
+          className="bg-[var(--ra-sage)] border-t border-[var(--ra-border)] py-20 lg:py-24"
         >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            <div className="grid md:grid-cols-2 gap-8 items-start">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 space-y-16">
+            <div className="grid md:grid-cols-2 gap-10 lg:gap-16 items-start">
               <div className="space-y-3">
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-                  Honest data labels, never guessed facts
+                <h2
+                  className="font-display text-3xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.12]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Open data,{' '}
+                  <span className="editorial-accent">honestly</span> labelled
                 </h2>
-                <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Every location in RoadAhead carries its source, snapshot or cache date, and
-                  clear verification status. When an amenity, fuel price, or review rating is
-                  not available from a permitted source, RoadAhead says so plainly rather than
-                  filling in placeholders.
+                <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+                  Every place displays its data source and snapshot or cache date. When a
+                  detail isn&apos;t mapped in OpenStreetMap, RoadAhead marks it unavailable
+                  instead of guessing.
                 </p>
               </div>
-              <div className="space-y-2.5 text-sm text-slate-700 dark:text-slate-300 border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 pt-5 md:pt-0 md:pl-8">
+              <div className="space-y-4 text-sm text-[var(--ra-ink-muted)] pt-5 md:pt-0 border-t md:border-t-0 md:border-l border-[var(--ra-border)] md:pl-10">
                 <p>
-                  <strong className="text-slate-900 dark:text-slate-100">OpenStreetMap (ODbL 1.0)</strong>{' '}
-                  — Primary source for services, exits, map tiles, geocoding, and routing.
+                  <strong className="text-[var(--ra-ink)]">OpenStreetMap (ODbL 1.0)</strong>{' '}
+                  — Source for stops, exits, map tiles, geocoding (Nominatim), and routing
+                  (OSRM).
                 </p>
                 <p>
-                  <strong className="text-slate-900 dark:text-slate-100">Cached &amp; Snapshots</strong>{' '}
-                  — Always labelled with date and time so stale entries never appear live.
+                  <strong className="text-[var(--ra-ink)]">What&apos;s not included yet</strong>{' '}
+                  — No user reviews or star ratings, no station-level fuel prices, and no live
+                  provincial 511 road-closure overlays yet.
                 </p>
                 <p>
-                  <strong className="text-slate-900 dark:text-slate-100">License separation</strong>{' '}
-                  — Future government 511, NRCan EV, Parks Canada, and commercial feeds stay
-                  strictly separate from OSM regional packs.
+                  <strong className="text-[var(--ra-ink)]">Your choice on accounts</strong>{' '}
+                  — Explore, plan routes, and save stops directly on your device without an
+                  account. Optional Google sign-in is available whenever you want it.
                 </p>
               </div>
             </div>
 
-            {/* Quiet conversion band */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-7 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="space-y-1.5 max-w-xl">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-                  Ready for your next highway drive?
+            <div className="rounded-2xl bg-[#0B1224] dark:bg-[#070C18] border border-[#1E2E52] text-white p-8 sm:p-14 flex flex-col md:flex-row md:items-center justify-between gap-8 shadow-xl">
+              <div className="space-y-3 max-w-xl">
+                <h2 className="font-display text-3xl sm:text-4xl font-medium text-white leading-[1.1]">
+                  Ready to see what&apos;s along your{' '}
+                  <span className="font-display italic font-normal text-[#60A5FA]">
+                    route?
+                  </span>
                 </h2>
-                <p className="text-sm text-slate-600 dark:text-slate-400">
-                  Open the Canadian Highway Explorer to plan a route, check exits ahead, or
-                  download regional packs before leaving cell coverage.
+                <p className="text-sm sm:text-base text-[#CBD5E1] leading-relaxed">
+                  Open RoadAhead right away — no sign-up required. Explore your region, plan a
+                  Canadian road trip, or download packs before heading out of range.
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+              <div className="shrink-0">
                 <button
                   type="button"
                   onClick={onStartExploring}
                   data-testid="landing-footer-start-btn"
-                  className="min-h-[46px] px-6 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[50px] px-7 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                 >
                   <span>Start Exploring</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -860,23 +986,26 @@ export function LandingPage({
       </main>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 py-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+      <footer className="border-t border-[var(--ra-border)] bg-[var(--ra-canvas)] py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              <span className="inline-flex items-center gap-2 text-base font-bold tracking-tight text-[var(--ra-ink)]">
+                <span className="w-6 h-6 rounded-md bg-[#0B1224] dark:bg-[#2563EB] text-white inline-flex items-center justify-center">
+                  <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
                 RoadAhead
               </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Canadian highway stop discovery
+              <span aria-hidden="true" className="text-[var(--ra-ink-subtle)]">·</span>
+              <span className="text-xs text-[var(--ra-ink-subtle)]">
+                Find the right place to stop on your journey
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-5 text-xs text-slate-600 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-6 text-xs text-[var(--ra-ink-muted)]">
               <button
                 type="button"
                 onClick={onStartExploring}
-                className="hover:text-slate-900 dark:hover:text-slate-100"
+                className="hover:text-[var(--ra-ink)]"
               >
                 Open App
               </button>
@@ -884,7 +1013,7 @@ export function LandingPage({
                 href="/datasets/ODbL-LICENSE.txt"
                 target="_blank"
                 rel="noreferrer"
-                className="hover:text-slate-900 dark:hover:text-slate-100"
+                className="hover:text-[var(--ra-ink)]"
               >
                 ODbL 1.0 License
               </a>
@@ -892,20 +1021,20 @@ export function LandingPage({
                 href="https://www.openstreetmap.org/copyright"
                 target="_blank"
                 rel="noreferrer"
-                className="hover:text-slate-900 dark:hover:text-slate-100"
+                className="hover:text-[var(--ra-ink)]"
               >
                 OSM Attribution
               </a>
               <a
                 href="mailto:support@roadahead.ca"
-                className="hover:text-slate-900 dark:hover:text-slate-100"
+                className="hover:text-[var(--ra-ink)]"
               >
                 Contact
               </a>
               <button
                 type="button"
                 onClick={onToggleTheme}
-                className="hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-1"
+                className="hover:text-[var(--ra-ink)] inline-flex items-center gap-1.5"
               >
                 {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                 <span>{theme === 'dark' ? 'Day' : 'Night'}</span>
@@ -913,14 +1042,14 @@ export function LandingPage({
             </div>
           </div>
 
-          <div className="pt-5 border-t border-slate-100 dark:border-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="pt-5 border-t border-[var(--ra-border-soft)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[var(--ra-ink-subtle)]">
             <p>
               Map data © OpenStreetMap contributors (ODbL 1.0). Routing by OSRM. Geocoding by
-              Nominatim.
+              Nominatim. Live core-service refresh by Overpass.
             </p>
             <p className="inline-flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Privacy: GPS &amp; saved routes stay on your device. No account or tracking required.</span>
+              <span>Guest mode works without an account. Saved routes &amp; GPS stay on your device.</span>
             </p>
           </div>
         </div>

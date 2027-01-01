@@ -13,11 +13,11 @@ export function OfflineIndicator() {
       role="status"
       aria-live="polite"
       data-testid="offline-indicator"
-      className="fixed bottom-[174px] lg:bottom-4 left-3 lg:left-24 z-[465] pointer-events-none"
+      className="fixed bottom-[174px] lg:bottom-4 left-3 lg:left-[96px] z-[465] pointer-events-none"
     >
-      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-semibold shadow-lg">
-        <WifiOff className="w-3.5 h-3.5 shrink-0" />
-        <span>Offline Mode · Installed datasets &amp; cached routes active</span>
+      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#0B1224] text-[#F8FAFC] text-xs font-semibold shadow-lg border border-[#F59E0B]/50">
+        <WifiOff className="w-3.5 h-3.5 shrink-0 text-[#FCD34D]" />
+        <span>Offline Mode · Installed packs &amp; cached routes active</span>
       </div>
     </div>
   );

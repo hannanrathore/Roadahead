@@ -37,35 +37,36 @@ export function AccountSection() {
     : 'Guest mode';
 
   const statusBadgeClass = isSignedIn
-    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
-    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+    ? 'text-[var(--ra-forest-text)]'
+    : 'text-[var(--ra-ink-subtle)]';
 
   return (
     <section
       aria-labelledby="account-settings-heading"
       data-testid="account-settings-section"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+      className="rounded-2xl border border-[var(--ra-border)] bg-[var(--ra-surface)] p-5 sm:p-6 space-y-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <UserRound className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <UserRound className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0" aria-hidden="true" />
             <h2
               id="account-settings-heading"
-              className="text-sm font-bold text-slate-900 dark:text-slate-100"
+              className="text-base font-semibold text-[var(--ra-ink)]"
             >
               Account
             </h2>
+            <span aria-hidden="true" className="text-[var(--ra-ink-subtle)]">·</span>
             <span
               data-testid="account-status-badge"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${statusBadgeClass}`}
+              className={`inline-flex items-center gap-1 text-xs font-medium ${statusBadgeClass}`}
             >
-              {isSignedIn && <CheckCircle2 className="w-3 h-3" aria-hidden="true" />}
-              {isCheckingSession && <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />}
+              {isSignedIn && <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
+              {isCheckingSession && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
               <span>{statusBadgeLabel}</span>
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl">
+          <p className="text-xs text-[var(--ra-ink-muted)] max-w-xl">
             Signing in is optional. Explore, maps, route planning, offline regional packs, saved
             stops, and GPS tracking work completely in guest mode.
           </p>
@@ -78,7 +79,7 @@ export function AccountSection() {
               onClick={() => void signOut()}
               disabled={isActionPending}
               data-testid="google-sign-out-btn"
-              className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 disabled:opacity-60"
+              className="min-h-[40px] px-3.5 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface-soft)] text-xs font-semibold text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] flex items-center gap-1.5 disabled:opacity-60 transition-colors"
             >
               {isActionPending ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -93,7 +94,7 @@ export function AccountSection() {
               onClick={() => void signInWithGoogle()}
               disabled={isDisabled || isCheckingSession || isActionPending}
               data-testid="google-sign-in-btn"
-              className="min-h-[40px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="min-h-[40px] px-3.5 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {isActionPending || isCheckingSession ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -115,25 +116,25 @@ export function AccountSection() {
       {isSignedIn && user && (
         <div
           data-testid="account-user-details"
-          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-3"
+          className="p-3.5 rounded-xl bg-[var(--ra-sage)]/60 border border-[var(--ra-border-soft)] flex flex-wrap items-center justify-between gap-3"
         >
           <div className="min-w-0 space-y-0.5">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+            <p className="text-sm font-semibold text-[var(--ra-ink)] truncate">
               {user.displayName || 'Google Traveller'}
             </p>
-            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+            <p className="text-xs text-[var(--ra-ink-muted)] truncate">
               {user.email || 'Email not provided by Google'}
             </p>
           </div>
           <div className="flex flex-col items-start sm:items-end gap-0.5 text-[11px] font-medium">
-            <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 text-[var(--ra-forest-text)]">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Authenticated via Google</span>
             </span>
             {profileStatus === 'syncing' && (
               <span
                 data-testid="profile-sync-loading"
-                className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400"
+                className="inline-flex items-center gap-1.5 text-[var(--ra-ink-muted)]"
               >
                 <Loader2 className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
                 <span>Syncing cloud profile...</span>
@@ -142,7 +143,7 @@ export function AccountSection() {
             {profileStatus === 'synced' && (
               <span
                 data-testid="profile-sync-success"
-                className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400"
+                className="inline-flex items-center gap-1.5 text-[var(--ra-forest-text)]"
               >
                 <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Cloud profile synced</span>
@@ -156,20 +157,20 @@ export function AccountSection() {
         <div
           role="status"
           data-testid="profile-sync-error"
-          className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 flex flex-wrap items-start justify-between gap-2 text-xs text-amber-900 dark:text-amber-200"
+          className="p-3 rounded-xl bg-[var(--ra-amber-soft)] border border-[var(--ra-amber)]/35 flex flex-wrap items-start justify-between gap-2 text-xs text-[var(--ra-ink)]"
         >
           <div className="flex items-start gap-2 min-w-0 flex-1">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--ra-amber)]" aria-hidden="true" />
             <div className="space-y-0.5 min-w-0">
               <p className="font-semibold">Cloud profile sync unavailable</p>
-              <p className="break-words">{profileError}</p>
+              <p className="break-words text-[var(--ra-ink-muted)]">{profileError}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void retryProfileSync()}
             data-testid="profile-sync-retry-btn"
-            className="min-h-[34px] px-3 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 text-amber-900 dark:text-amber-200 hover:bg-amber-100/60 dark:hover:bg-amber-900/40 font-semibold flex items-center gap-1.5 shrink-0"
+            className="min-h-[34px] px-3 rounded-lg border border-[var(--ra-amber)]/40 bg-[var(--ra-surface)] text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] font-semibold flex items-center gap-1.5 shrink-0"
           >
             <RefreshCw className="w-3 h-3" aria-hidden="true" />
             <span>Retry</span>
@@ -180,9 +181,9 @@ export function AccountSection() {
       {isDisabled && disabledReason && (
         <div
           data-testid="account-disabled-notice"
-          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 text-xs text-slate-600 dark:text-slate-300 leading-relaxed"
+          className="p-3 rounded-xl bg-[var(--ra-sage)]/60 border border-[var(--ra-border-soft)] text-xs text-[var(--ra-ink-muted)] leading-relaxed"
         >
-          <p className="font-semibold text-slate-800 dark:text-slate-200">
+          <p className="font-semibold text-[var(--ra-ink)]">
             Guest mode active (Google sign-in not configured in this build)
           </p>
           <p className="mt-0.5">{disabledReason}</p>
@@ -203,14 +204,14 @@ export function AccountSection() {
             type="button"
             onClick={clearError}
             aria-label="Dismiss account error"
-            className="w-6 h-6 rounded-lg flex items-center justify-center text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 shrink-0"
+            className="w-6 h-6 rounded-lg flex items-center justify-center text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/40 shrink-0"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       )}
 
-      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+      <p className="text-[11px] text-[var(--ra-ink-subtle)]">
         When signed in, only your basic profile (name, email, photo URL, and timestamps) is stored
         privately in Cloud Firestore. Saved stops, routes, settings, and offline regional packs stay
         stored locally on this device.

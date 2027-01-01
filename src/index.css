@@ -1,9 +1,72 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --ra-canvas: #FFFFFF;
+  --ra-surface: #FFFFFF;
+  --ra-surface-soft: #F8FAFC;
+  --ra-sage: #F4F6F8;
+  --ra-sage-strong: #E8EDF2;
+  --ra-border: #E5E7EB;
+  --ra-border-soft: #EEF1F4;
+  --ra-ink: #111827;
+  --ra-ink-muted: #475467;
+  --ra-ink-subtle: #596575;
+  --ra-navy: #0B1224;
+  --ra-forest: #2563EB;
+  --ra-forest-hover: #1D4ED8;
+  --ra-forest-soft: #EFF6FF;
+  --ra-forest-text: #1D4ED8;
+  --ra-teal: #1E40AF;
+  --ra-teal-soft: #EEF4FF;
+  --ra-amber: #9A3412;
+  --ra-amber-soft: #FFF7ED;
+}
+
+.dark {
+  --ra-canvas: #0B1224;
+  --ra-surface: #111A30;
+  --ra-surface-soft: #16213B;
+  --ra-sage: #18233E;
+  --ra-sage-strong: #223052;
+  --ra-border: #253454;
+  --ra-border-soft: #1C2946;
+  --ra-ink: #F8FAFC;
+  --ra-ink-muted: #B8C4D8;
+  --ra-ink-subtle: #95A5BF;
+  --ra-navy: #070C18;
+  --ra-forest: #2563EB;
+  --ra-forest-hover: #3B82F6;
+  --ra-forest-soft: #142347;
+  --ra-forest-text: #60A5FA;
+  --ra-teal: #3B82F6;
+  --ra-teal-soft: #132040;
+  --ra-amber: #FDBA74;
+  --ra-amber-soft: #2C1F14;
+}
+
 @layer base {
   html {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--ra-canvas);
+    color: var(--ra-ink);
+  }
+
+  .font-display {
+    font-family: 'Fraunces', Georgia, Cambria, serif;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  .editorial-accent {
+    font-family: 'Fraunces', Georgia, Cambria, serif;
+    font-style: italic;
+    font-weight: 400;
+    color: #2563EB;
+  }
+
+  .dark .editorial-accent {
+    color: #60A5FA;
   }
 
   .font-mono {
@@ -21,18 +84,58 @@
   scrollbar-width: none;
 }
 
-/* Night-driving OpenStreetMap tile adjustment */
+/* Clean crisp OpenStreetMap toning for daylight & deep-navy night driving */
+.leaflet-tile-pane {
+  filter: saturate(0.78) contrast(0.98) brightness(1.01);
+}
+
 .dark .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(75%);
+  filter: invert(100%) hue-rotate(190deg) brightness(86%) contrast(92%) saturate(58%);
 }
 
 .leaflet-container {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  background-color: #e2e8f0;
+  background-color: #E8EEF5;
 }
 
 .dark .leaflet-container {
-  background-color: #0f172a;
+  background-color: #0B1224;
+}
+
+.leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: #475467 !important;
+  font-size: 10px !important;
+  padding: 2px 6px !important;
+  border-top-left-radius: 6px;
+}
+
+.leaflet-control-attribution a {
+  color: #1D4ED8 !important;
+}
+
+.dark .leaflet-control-attribution {
+  background: rgba(17, 26, 48, 0.9) !important;
+  color: #B8C4D8 !important;
+}
+
+.dark .leaflet-control-attribution a {
+  color: #60A5FA !important;
+}
+
+.leaflet-tooltip {
+  background-color: #0B1224 !important;
+  color: #F8FAFC !important;
+  border: 1px solid #253454 !important;
+  border-radius: 8px !important;
+  padding: 4px 8px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  box-shadow: 0 6px 18px rgba(11, 18, 36, 0.24) !important;
+}
+
+.leaflet-tooltip-top::before {
+  border-top-color: #0B1224 !important;
 }
 
 .roadahead-marker-icon {

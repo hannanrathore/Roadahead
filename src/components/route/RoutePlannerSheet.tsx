@@ -1,10 +1,10 @@
 import {
+  ArrowRight,
   ArrowUpDown,
   Loader2,
   LocateFixed,
   MapPin,
   Navigation,
-  Route,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -173,57 +173,66 @@ export function RoutePlannerSheet({
       role="dialog"
       aria-modal="true"
       aria-labelledby="route-planner-heading"
-      className="fixed inset-0 z-[700] bg-black/50 backdrop-blur-xs flex items-end lg:items-center justify-center"
+      className="fixed inset-0 z-[700] bg-[#0B1224]/60 backdrop-blur-xs flex items-end lg:items-center justify-center"
       onClick={onClose}
     >
       <div
-        className="w-full lg:max-w-xl max-h-[92dvh] bg-white dark:bg-slate-900 rounded-t-3xl lg:rounded-3xl shadow-2xl border-t lg:border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
+        className="w-full lg:max-w-2xl max-h-[92dvh] bg-[var(--ra-surface)] rounded-t-3xl lg:rounded-2xl shadow-2xl border-t lg:border border-[var(--ra-border)] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lg:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+          <div className="w-10 h-1 rounded-full bg-[var(--ra-border)]" />
         </div>
 
-        {/* Header */}
-        <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
-              <Route className="w-5 h-5" />
-            </div>
-            <div>
-              <h2
-                id="route-planner-heading"
-                className="text-base font-bold text-slate-900 dark:text-slate-100"
-              >
-                Plan Canadian Route
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                OpenStreetMap routing · offline corridor discovery with installed packs
-              </p>
-            </div>
+        {/* Clean Editorial Header */}
+        <div className="px-6 py-5 border-b border-[var(--ra-border-soft)] flex items-start justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-medium text-[var(--ra-forest-text)]">
+              Canadian trip planner
+            </p>
+            <h2
+              id="route-planner-heading"
+              className="font-display text-2xl sm:text-3xl font-medium text-[var(--ra-ink)] leading-tight"
+            >
+              Plan Canadian <span className="editorial-accent">Route</span>
+            </h2>
+            <p className="text-xs text-[var(--ra-ink-muted)]">
+              OpenStreetMap routing · offline stop discovery with installed regional packs
+            </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Close route planner"
-            className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)]"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Form & suggestions */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          <div className="flex items-center gap-2">
-            <div className="flex-1 space-y-2.5">
+        {/* Route Form & Corridors */}
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          <div className="flex items-center gap-3">
+            {/* Visual A-to-B connector track */}
+            <div aria-hidden="true" className="hidden sm:flex flex-col items-center py-3 shrink-0">
+              <span className="w-6 h-6 rounded-full bg-[#0B1224] dark:bg-[#F8FAFC] text-white dark:text-[#0B1224] text-[10px] font-bold font-mono flex items-center justify-center">
+                A
+              </span>
+              <span className="w-px h-7 bg-[var(--ra-border)] my-1" />
+              <span className="w-6 h-6 rounded-full bg-[#2563EB] text-white text-[10px] font-bold font-mono flex items-center justify-center">
+                B
+              </span>
+            </div>
+
+            <div className="flex-1 space-y-3">
               {/* Origin Input */}
               <div className="relative">
                 <label htmlFor="route-origin-input" className="sr-only">
                   Origin city or address in Canada
                 </label>
-                <div className="flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 focus-within:ring-2 focus-within:ring-emerald-600 focus-within:border-emerald-600">
-                  <span className="pl-3 pr-2 text-xs font-bold font-mono text-slate-500 dark:text-slate-400">
+                <div className="flex items-center rounded-xl bg-[var(--ra-sage)] border border-transparent focus-within:bg-[var(--ra-surface)] focus-within:border-[var(--ra-forest)] focus-within:ring-2 focus-within:ring-[var(--ra-forest)]/20 transition-all">
+                  <span className="sm:hidden ml-3 mr-2 w-5 h-5 rounded-full bg-[#0B1224] dark:bg-[#F8FAFC] text-white dark:text-[#0B1224] text-[10px] font-bold font-mono flex items-center justify-center shrink-0">
                     A
                   </span>
                   <input
@@ -236,17 +245,17 @@ export function RoutePlannerSheet({
                       setSelectedOrigin(null);
                       setActiveField('origin');
                     }}
-                    placeholder="Origin (e.g. Calgary, AB)"
-                    className="w-full min-h-[44px] bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none pr-2"
+                    placeholder="Starting city or town (e.g. Calgary, AB)"
+                    className="w-full min-h-[48px] bg-transparent text-sm sm:pl-4 text-[var(--ra-ink)] placeholder:text-[var(--ra-ink-subtle)] focus:outline-none pr-2"
                   />
                   <button
                     type="button"
                     onClick={handleUseMyLocationAsOrigin}
                     title="Use my current location"
                     aria-label="Use my current location as origin"
-                    className="min-w-[40px] min-h-[40px] mr-1 rounded-lg flex items-center justify-center text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/50 transition-colors"
+                    className="min-w-[44px] min-h-[44px] mr-0.5 rounded-lg flex items-center justify-center text-[var(--ra-forest-text)] hover:bg-[var(--ra-forest-soft)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)]"
                   >
-                    <LocateFixed className="w-4 h-4" />
+                    <LocateFixed className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -256,8 +265,8 @@ export function RoutePlannerSheet({
                 <label htmlFor="route-destination-input" className="sr-only">
                   Destination city or address in Canada
                 </label>
-                <div className="flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 focus-within:ring-2 focus-within:ring-emerald-600 focus-within:border-emerald-600">
-                  <span className="pl-3 pr-2 text-xs font-bold font-mono text-emerald-700 dark:text-emerald-400">
+                <div className="flex items-center rounded-xl bg-[var(--ra-sage)] border border-transparent focus-within:bg-[var(--ra-surface)] focus-within:border-[var(--ra-forest)] focus-within:ring-2 focus-within:ring-[var(--ra-forest)]/20 transition-all">
+                  <span className="sm:hidden ml-3 mr-2 w-5 h-5 rounded-full bg-[#2563EB] text-white text-[10px] font-bold font-mono flex items-center justify-center shrink-0">
                     B
                   </span>
                   <input
@@ -271,7 +280,7 @@ export function RoutePlannerSheet({
                       setActiveField('destination');
                     }}
                     placeholder="Destination (e.g. Banff, AB)"
-                    className="w-full min-h-[44px] bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none pr-3"
+                    className="w-full min-h-[48px] bg-transparent text-sm sm:pl-4 text-[var(--ra-ink)] placeholder:text-[var(--ra-ink-subtle)] focus:outline-none pr-4"
                   />
                 </div>
               </div>
@@ -281,61 +290,55 @@ export function RoutePlannerSheet({
               type="button"
               onClick={handleSwap}
               aria-label="Swap origin and destination"
-              className="min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="min-w-[44px] min-h-[44px] rounded-lg border border-[var(--ra-border)] bg-[var(--ra-surface)] flex items-center justify-center text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)]"
             >
-              <ArrowUpDown className="w-4 h-4" />
+              <ArrowUpDown className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
           {userLocation.errorMessage && (
-            <p className="text-xs text-amber-700 dark:text-amber-400">
-              {userLocation.errorMessage}
-            </p>
+            <p className="text-xs text-[var(--ra-amber)]">{userLocation.errorMessage}</p>
           )}
-
           {gpsNotice && (
-            <p className="text-xs text-amber-700 dark:text-amber-400">
-              {gpsNotice}
-            </p>
+            <p className="text-xs text-[var(--ra-amber)]">{gpsNotice}</p>
           )}
-
           {routeError && (
-            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+            <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/70 text-xs text-red-800 dark:text-red-300">
               {routeError}
             </div>
           )}
 
           {/* Autocomplete suggestions */}
           {activeField && currentQuery.trim().length >= 2 && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
+            <div className="border-t border-b border-[var(--ra-border)] py-1">
               {isSearchingPlaces ? (
-                <div className="px-4 py-3 flex items-center gap-2 text-xs text-slate-500">
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                <div className="px-2 py-3 flex items-center gap-2 text-xs text-[var(--ra-ink-muted)]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--ra-forest-text)]" aria-hidden="true" />
                   <span>Searching Canadian locations...</span>
                 </div>
               ) : searchError ? (
-                <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                <div className="px-2 py-3 text-xs text-[var(--ra-ink-muted)]">
                   {searchError}
                 </div>
               ) : suggestions.length === 0 ? (
-                <div className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
-                  No matching Canadian locations found. Try adding a province code (e.g. "Moncton, NB").
+                <div className="px-2 py-3 text-xs text-[var(--ra-ink-muted)]">
+                  No matching Canadian locations found. Try adding a province code (e.g. &ldquo;Moncton, NB&rdquo;).
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                <div className="divide-y divide-[var(--ra-border-soft)]">
                   {suggestions.map((item) => (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => handlePickSuggestion(item)}
-                      className="w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
+                      className="w-full px-2 py-3 text-left flex items-start gap-3 hover:bg-[var(--ra-sage)]/70 transition-colors rounded-lg"
                     >
-                      <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <MapPin className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 mt-0.5" aria-hidden="true" />
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <p className="text-sm font-semibold text-[var(--ra-ink)] truncate">
                           {item.shortName}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        <p className="text-xs text-[var(--ra-ink-muted)] truncate">
                           {item.displayName}
                         </p>
                       </div>
@@ -346,39 +349,40 @@ export function RoutePlannerSheet({
             </div>
           )}
 
-          {/* Pan-Canadian Highway Corridors */}
-          <div>
-            <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2.5">
-              Quick Pan-Canadian Highway Corridors
+          {/* Pan-Canadian Highway Corridors (clean editorial grid, zero boxy pills) */}
+          <div className="space-y-3 pt-1">
+            <h3 className="text-xs font-semibold text-[var(--ra-ink-muted)]">
+              Popular Canadian highway corridors
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
               {PAN_CANADIAN_CORRIDOR_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
                   onClick={() => handlePickPreset(preset)}
                   disabled={isRouting}
-                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-left hover:border-emerald-500 dark:hover:border-emerald-600 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-colors disabled:opacity-50"
+                  className="py-3.5 border-t border-[var(--ra-border-soft)] text-left flex items-center justify-between gap-3 group hover:border-[var(--ra-forest)] transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)] rounded-sm"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[var(--ra-ink)] group-hover:text-[var(--ra-forest-text)] transition-colors truncate">
                       {preset.title}
-                    </span>
-                    <span className="text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
-                      {preset.provinceLabel}
-                    </span>
+                    </p>
+                    <p className="text-xs text-[var(--ra-ink-muted)] truncate mt-0.5">
+                      {preset.highwayLabel} · {preset.provinceLabel}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                    {preset.highwayLabel}
-                  </p>
+                  <ArrowRight
+                    className="w-3.5 h-3.5 text-[var(--ra-ink-subtle)] group-hover:text-[var(--ra-forest-text)] shrink-0 transition-colors"
+                    aria-hidden="true"
+                  />
                 </button>
               ))}
             </div>
           </div>
         </div>
 
-        {/* Footer submit */}
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        {/* Sticky submit footer */}
+        <div className="px-6 py-4 border-t border-[var(--ra-border-soft)] bg-[var(--ra-surface)]">
           <button
             type="button"
             disabled={!canSubmit}
@@ -387,17 +391,17 @@ export function RoutePlannerSheet({
                 onCalculateRoute(selectedOrigin, selectedDest);
               }
             }}
-            className="w-full min-h-[48px] rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+            className="w-full min-h-[50px] rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] disabled:bg-[var(--ra-sage-strong)] disabled:text-[var(--ra-ink-subtle)] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--ra-forest)]"
           >
             {isRouting ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 <span>Calculating Highway Route...</span>
               </>
             ) : (
               <>
-                <Navigation className="w-4 h-4" />
-                <span>Show Route & Upcoming Services</span>
+                <Navigation className="w-4 h-4" aria-hidden="true" />
+                <span>Show Route &amp; Upcoming Services</span>
               </>
             )}
           </button>

@@ -3,6 +3,9 @@ import type {
   AmenityAvailability,
   AmenityBreakdown,
   BoundingBox,
+  FacilityAccessType,
+  FacilityFeeStatus,
+  FacilitySeasonalStatus,
   GeoPoint,
   HighwayExitNode,
   HighwayServiceLocation,
@@ -188,7 +191,21 @@ function tagToAvailability(val?: string): AmenityAvailability {
   return 'unavailable';
 }
 
-function classifyElementCategory(tags: Record<string, string>): ServiceCategory | null {
+function isTruckParkingTags(tags: Record<string, string>): boolean {
+  if (tags.amenity !== 'parking') return false;
+  const hgv = (tags.hgv || '').trim().toLowerCase();
+  const parkingHgv = (tags['parking:hgv'] || '').trim().toLowerCase();
+  const truckParking = (tags.truck_parking || '').trim().toLowerCase();
+  const capacityHgv = (tags['capacity:hgv'] || '').trim();
+
+  if (['yes', 'designated', 'only', 'permissive'].includes(hgv)) return true;
+  if (parkingHgv && !['no', 'false', '0'].includes(parkingHgv)) return true;
+  if (truckParking && !['no', 'false', '0'].includes(truckParking)) return true;
+  if (capacityHgv && Number(capacityHgv) > 0) return true;
+  return false;
+}
+
+export function classifyOverpassElementCategory(tags: Record<string, string>): ServiceCategory | null {
   if (tags.highway === 'rest_area' || tags.highway === 'services') {
     return 'rest_area';
   }
@@ -202,15 +219,224 @@ function classifyElementCategory(tags: Record<string, string>): ServiceCategory 
     return 'hotel';
   }
   if (tags.amenity === 'fuel') {
-    if (tags.hgv === 'yes' || tags['fuel:HGV_diesel'] === 'yes' || tags.truck_stop === 'yes') {
+    if (
+      tags.hgv === 'yes' ||
+      tags.hgv === 'designated' ||
+      tags['fuel:HGV_diesel'] === 'yes' ||
+      tags.truck_stop === 'yes'
+    ) {
       return 'truck_stop';
     }
     return 'fuel';
   }
+  if (isTruckParkingTags(tags)) {
+    return 'truck_stop';
+  }
   if (tags.amenity === 'restaurant' || tags.amenity === 'fast_food' || tags.amenity === 'cafe') {
     return 'restaurant';
   }
+
+  // Phase 6 practical roadside facilities
+  if (tags.amenity === 'drinking_water') {
+    return 'drinking_water';
+  }
+  if (tags.man_made === 'water_tap') {
+    const dw = (tags.drinking_water || '').trim().toLowerCase();
+    if (dw !== 'no' && dw !== 'false' && dw !== '0' && dw !== 'unpotable' && dw !== 'not_potable') {
+      return 'drinking_water';
+    }
+    return null;
+  }
+  if (tags.amenity === 'shower') {
+    return 'shower';
+  }
+
+  // Phase 6 outdoor & scenic stops (more specific tags before broad parks)
+  if (tags.tourism === 'camp_site' || tags.tourism === 'caravan_site') {
+    return 'campsite';
+  }
+  if (tags.tourism === 'viewpoint') {
+    return 'viewpoint';
+  }
+  if (tags.tourism === 'picnic_site') {
+    return 'picnic_site';
+  }
+  if (tags.amenity === 'shelter' && tags.shelter_type === 'picnic_shelter') {
+    return 'picnic_site';
+  }
+  if (tags.leisure === 'picnic_table') {
+    return 'picnic_site';
+  }
+  if (tags.natural === 'beach' || tags.leisure === 'beach_resort') {
+    const isUnverifiedRaisedBeach =
+      tags.natural === 'beach' &&
+      tags.leisure !== 'beach_resort' &&
+      !tags.name &&
+      !tags['name:en'] &&
+      !tags['name:fr'] &&
+      /raised_beach|could be dunes/i.test(tags.fixme || '') &&
+      !tags.lifeguard &&
+      !tags.supervised &&
+      !tags.toilets &&
+      !tags.shower &&
+      !tags.picnic_table &&
+      !tags.access;
+    if (isUnverifiedRaisedBeach) {
+      return null;
+    }
+    return 'beach';
+  }
+  if (tags.tourism === 'attraction') {
+    return 'attraction';
+  }
+  if (tags.leisure === 'playground') {
+    return 'playground';
+  }
+  if (
+    tags.leisure === 'park' ||
+    tags.leisure === 'nature_reserve' ||
+    tags.boundary === 'national_park'
+  ) {
+    return 'park';
+  }
   return null;
+}
+
+function resolveSubcategory(category: ServiceCategory, tags: Record<string, string>): string | null {
+  switch (category) {
+    case 'fuel':
+      return 'fuel';
+    case 'truck_stop':
+      return tags.amenity === 'parking' ? 'truck_parking' : 'truck_stop';
+    case 'ev_charging':
+      return 'ev_charging';
+    case 'rest_area':
+      return tags.highway === 'services' ? 'service_plaza' : 'rest_area';
+    case 'washroom':
+      return 'public_toilets';
+    case 'restaurant':
+      return tags.amenity === 'fast_food'
+        ? 'fast_food'
+        : tags.amenity === 'cafe'
+        ? 'cafe'
+        : 'restaurant';
+    case 'hotel':
+      return tags.tourism === 'motel' ? 'motel' : 'hotel';
+    case 'drinking_water':
+      return tags.man_made === 'water_tap' && tags.amenity !== 'drinking_water'
+        ? 'water_tap'
+        : 'drinking_water';
+    case 'shower':
+      return 'public_shower';
+    case 'picnic_site':
+      if (tags.tourism === 'picnic_site') return 'picnic_site';
+      if (tags.amenity === 'shelter' && tags.shelter_type === 'picnic_shelter') {
+        return 'picnic_shelter';
+      }
+      return 'picnic_table';
+    case 'beach':
+      return tags.leisure === 'beach_resort' ? 'beach_resort' : 'beach';
+    case 'park':
+      if (tags.boundary === 'national_park') return 'national_park';
+      if (tags.leisure === 'nature_reserve') return 'nature_reserve';
+      return 'park';
+    case 'viewpoint':
+      return 'viewpoint';
+    case 'attraction':
+      return 'attraction';
+    case 'campsite':
+      return tags.tourism === 'caravan_site' ? 'caravan_site' : 'camp_site';
+    case 'playground':
+      return 'playground';
+  }
+}
+
+function extractAccessInfo(tags: Record<string, string>): {
+  accessType: FacilityAccessType;
+  accessRaw: string | null;
+} {
+  const raw = (tags.access || tags['toilets:access'] || tags.foot || '').trim();
+  if (!raw) return { accessType: 'unknown', accessRaw: null };
+  const normalized = raw.toLowerCase();
+
+  if (['yes', 'public', 'permissive', 'designated'].includes(normalized)) {
+    return { accessType: 'public', accessRaw: raw };
+  }
+  if (normalized === 'customers' || normalized === 'customer') {
+    return { accessType: 'customers', accessRaw: raw };
+  }
+  if (['private', 'residents', 'employees', 'staff', 'students'].includes(normalized)) {
+    return { accessType: 'private', accessRaw: raw };
+  }
+  if (
+    ['no', 'military', 'permit', 'forestry', 'agricultural', 'restricted', 'members', 'key', 'discouraged'].includes(
+      normalized
+    )
+  ) {
+    return { accessType: 'restricted', accessRaw: raw };
+  }
+  return { accessType: 'unknown', accessRaw: raw };
+}
+
+function extractFeeInfo(tags: Record<string, string>): {
+  feeStatus: FacilityFeeStatus;
+  feeRaw: string | null;
+} {
+  const feeTag = (tags.fee || '').trim();
+  const chargeTag = (tags.charge || '').trim();
+  const raw = feeTag || chargeTag;
+  if (!raw) return { feeStatus: 'unknown', feeRaw: null };
+
+  const normFee = feeTag.toLowerCase();
+  if (['no', 'false', '0', 'free'].includes(normFee)) {
+    return { feeStatus: 'free', feeRaw: feeTag };
+  }
+  if (
+    ['yes', 'true', '1', 'paid', 'customers', 'donation', 'interval', 'per_hour', 'per_day'].includes(
+      normFee
+    )
+  ) {
+    return { feeStatus: 'paid', feeRaw: raw };
+  }
+
+  if (chargeTag) {
+    const cleaned = chargeTag.toLowerCase();
+    if (/^0(\.0+)?\b|free/.test(cleaned)) {
+      return { feeStatus: 'free', feeRaw: chargeTag };
+    }
+    return { feeStatus: 'paid', feeRaw: chargeTag };
+  }
+
+  return { feeStatus: 'unknown', feeRaw: raw };
+}
+
+const SEASONAL_MONTH_RANGE_RE =
+  /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*[-–]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+
+function extractSeasonalInfo(tags: Record<string, string>): {
+  seasonalStatus: FacilitySeasonalStatus;
+  seasonalRaw: string | null;
+} {
+  const seasonalTag = (tags.seasonal || '').trim();
+  if (seasonalTag) {
+    const norm = seasonalTag.toLowerCase();
+    if (norm === 'no' || norm === 'year_round' || norm === 'all_year') {
+      return { seasonalStatus: 'year_round', seasonalRaw: seasonalTag };
+    }
+    return { seasonalStatus: 'seasonal', seasonalRaw: seasonalTag };
+  }
+
+  const hours = (tags.opening_hours || '').trim();
+  if (hours) {
+    if (SEASONAL_MONTH_RANGE_RE.test(hours)) {
+      return { seasonalStatus: 'seasonal', seasonalRaw: hours };
+    }
+    if (hours === '24/7') {
+      return { seasonalStatus: 'year_round', seasonalRaw: hours };
+    }
+  }
+
+  return { seasonalStatus: 'unknown', seasonalRaw: null };
 }
 
 function defaultCategoryName(category: ServiceCategory, tags: Record<string, string>): string {
@@ -221,7 +447,7 @@ function defaultCategoryName(category: ServiceCategory, tags: Record<string, str
     case 'fuel':
       return 'Fuel Station';
     case 'truck_stop':
-      return 'Truck Stop & Fuel';
+      return tags.amenity === 'parking' ? 'Truck Parking Area' : 'Truck Stop & Fuel';
     case 'ev_charging':
       return 'EV Charging Station';
     case 'rest_area':
@@ -265,56 +491,181 @@ function defaultCategoryName(category: ServiceCategory, tags: Record<string, str
   }
 }
 
-function buildAmenities(category: ServiceCategory, tags: Record<string, string>): AmenityBreakdown {
-  const washrooms: AmenityAvailability =
-    category === 'washroom' ? 'available' : tagToAvailability(tags.toilets);
+function buildAmenities(
+  category: ServiceCategory,
+  tags: Record<string, string>
+): {
+  amenities: AmenityBreakdown;
+  confirmedAttributes: string[];
+  inferredAttributes: string[];
+} {
+  const confirmed: string[] = [];
+  const inferred: string[] = [];
 
-  const fuel: AmenityAvailability =
-    category === 'fuel' || category === 'truck_stop' ? 'available' : tagToAvailability(tags.fuel);
+  const track = (
+    key: string,
+    explicitTagPresent: boolean,
+    value: AmenityAvailability,
+    categoryInferred = false
+  ) => {
+    if (explicitTagPresent && value !== 'unavailable') {
+      confirmed.push(key);
+    } else if (categoryInferred && value === 'available') {
+      inferred.push(key);
+    }
+    return value;
+  };
 
-  const diesel: AmenityAvailability =
-    tags['fuel:diesel'] || tags['fuel:HGV_diesel']
-      ? tagToAvailability(tags['fuel:diesel'] || tags['fuel:HGV_diesel'])
-      : category === 'truck_stop'
+  const washrooms = track(
+    'washrooms',
+    Boolean(tags.toilets) || category === 'washroom',
+    category === 'washroom' ? 'available' : tagToAvailability(tags.toilets)
+  );
+
+  const isTruckParkingOnly = category === 'truck_stop' && tags.amenity === 'parking';
+  const fuel = track(
+    'fuel',
+    Boolean(tags.fuel) || category === 'fuel' || (category === 'truck_stop' && !isTruckParkingOnly),
+    category === 'fuel' || (category === 'truck_stop' && !isTruckParkingOnly)
       ? 'available'
-      : 'unavailable';
+      : tagToAvailability(tags.fuel)
+  );
 
-  const evCharging: AmenityAvailability =
+  const hasDieselTag = Boolean(tags['fuel:diesel'] || tags['fuel:HGV_diesel']);
+  const diesel = track(
+    'diesel',
+    hasDieselTag,
+    hasDieselTag
+      ? tagToAvailability(tags['fuel:diesel'] || tags['fuel:HGV_diesel'])
+      : category === 'truck_stop' && !isTruckParkingOnly
+      ? 'available'
+      : 'unavailable',
+    !hasDieselTag && category === 'truck_stop' && !isTruckParkingOnly
+  );
+
+  const evCharging = track(
+    'evCharging',
+    Boolean(tags['fuel:electricity'] || tags.charging_station) || category === 'ev_charging',
     category === 'ev_charging'
       ? 'available'
-      : tagToAvailability(tags['fuel:electricity'] || tags.charging_station);
+      : tagToAvailability(tags['fuel:electricity'] || tags.charging_station)
+  );
 
-  const truckParking: AmenityAvailability =
+  const truckParking = track(
+    'truckParking',
+    Boolean(tags.hgv || tags['parking:hgv'] || tags.truck_parking) || category === 'truck_stop',
     category === 'truck_stop'
       ? 'available'
-      : tagToAvailability(tags.hgv || tags['parking:hgv'] || tags.truck_parking);
+      : tagToAvailability(tags.hgv || tags['parking:hgv'] || tags.truck_parking)
+  );
 
-  const food: AmenityAvailability =
-    category === 'restaurant' ? 'available' : tagToAvailability(tags.food || tags.restaurant || tags.shop);
-
-  const lodging: AmenityAvailability =
-    category === 'hotel' ? 'available' : tagToAvailability(tags.hotel || tags.motel);
-
-  const open24Hours: AmenityAvailability = tags.opening_hours
-    ? tags.opening_hours.trim() === '24/7'
+  const food = track(
+    'food',
+    Boolean(tags.food || tags.restaurant || tags.shop) || category === 'restaurant',
+    category === 'restaurant'
       ? 'available'
-      : 'not_available'
-    : 'unavailable';
+      : tagToAvailability(tags.food || tags.restaurant || tags.shop)
+  );
 
-  const wheelchairAccessible = tagToAvailability(tags.wheelchair);
-  const wifi = tagToAvailability(tags.internet_access);
+  const lodging = track(
+    'lodging',
+    Boolean(tags.hotel || tags.motel) || category === 'hotel',
+    category === 'hotel' ? 'available' : tagToAvailability(tags.hotel || tags.motel)
+  );
+
+  const open24Hours = track(
+    'open24Hours',
+    Boolean(tags.opening_hours),
+    tags.opening_hours
+      ? tags.opening_hours.trim() === '24/7'
+        ? 'available'
+        : 'not_available'
+      : 'unavailable'
+  );
+
+  const wheelchairAccessible = track(
+    'wheelchairAccessible',
+    Boolean(tags.wheelchair),
+    tagToAvailability(tags.wheelchair)
+  );
+
+  const wifi = track(
+    'wifi',
+    Boolean(tags.internet_access),
+    tagToAvailability(tags.internet_access)
+  );
+
+  const hasDrinkingWaterTag = Boolean(tags.drinking_water);
+  const isBareWaterTap =
+    category === 'drinking_water' &&
+    tags.man_made === 'water_tap' &&
+    !hasDrinkingWaterTag &&
+    tags.amenity !== 'drinking_water';
+  const drinkingWater = track(
+    'drinkingWater',
+    hasDrinkingWaterTag || (category === 'drinking_water' && !isBareWaterTap),
+    isBareWaterTap
+      ? 'unavailable'
+      : category === 'drinking_water'
+      ? 'available'
+      : tagToAvailability(tags.drinking_water)
+  );
+
+  const hasShowerTag = Boolean(tags.shower || tags.showers);
+  const showers = track(
+    'showers',
+    hasShowerTag || category === 'shower',
+    category === 'shower' ? 'available' : tagToAvailability(tags.shower || tags.showers)
+  );
+
+  const hasPicnicTag = Boolean(
+    tags.picnic_table || tags.picnic_tables || tags['amenity:picnic_table']
+  );
+  const picnicTables = track(
+    'picnicTables',
+    hasPicnicTag || (category === 'picnic_site' && tags.leisure === 'picnic_table'),
+    category === 'picnic_site' && tags.leisure === 'picnic_table'
+      ? 'available'
+      : hasPicnicTag
+      ? tagToAvailability(
+          tags.picnic_table || tags.picnic_tables || tags['amenity:picnic_table']
+        )
+      : 'unavailable'
+  );
+
+  const changingTable = track(
+    'changingTable',
+    Boolean(tags.changing_table),
+    tagToAvailability(tags.changing_table)
+  );
+
+  const parkingTag = tags.parking || tags['amenity:parking'];
+  const parking = track(
+    'parking',
+    Boolean(parkingTag),
+    tagToAvailability(parkingTag)
+  );
 
   return {
-    washrooms,
-    fuel,
-    diesel,
-    evCharging,
-    truckParking,
-    food,
-    lodging,
-    open24Hours,
-    wheelchairAccessible,
-    wifi,
+    amenities: {
+      washrooms,
+      fuel,
+      diesel,
+      evCharging,
+      truckParking,
+      food,
+      lodging,
+      open24Hours,
+      wheelchairAccessible,
+      wifi,
+      drinkingWater,
+      showers,
+      picnicTables,
+      changingTable,
+      parking,
+    },
+    confirmedAttributes: confirmed.sort(),
+    inferredAttributes: inferred.sort(),
   };
 }
 
@@ -1207,6 +1558,8 @@ export class OverpassPoiProvider implements IHighwayServiceProvider {
         'highway:name',
         'highway',
         'access',
+        'toilets:access',
+        'foot',
         'oneway',
         'direction',
         'direction:highway',
@@ -1214,6 +1567,38 @@ export class OverpassPoiProvider implements IHighwayServiceProvider {
         'bound',
         'exit_to',
         'opening_hours',
+        'fee',
+        'charge',
+        'seasonal',
+        'amenity',
+        'tourism',
+        'leisure',
+        'natural',
+        'boundary',
+        'man_made',
+        'shelter_type',
+        'drinking_water',
+        'shower',
+        'showers',
+        'picnic_table',
+        'picnic_tables',
+        'changing_table',
+        'wheelchair',
+        'internet_access',
+        'cuisine',
+        'historic',
+        'description',
+        'description:en',
+        'description:fr',
+        'image',
+        'website',
+        'contact:website',
+        'phone',
+        'contact:phone',
+        'lifeguard',
+        'supervised',
+        'name:en',
+        'name:fr',
       ]) {
         if (tags[k]) osmTags[k] = tags[k];
       }
@@ -1242,16 +1627,29 @@ export class OverpassPoiProvider implements IHighwayServiceProvider {
         continue;
       }
 
-      const category = classifyElementCategory(tags);
+      const category = classifyOverpassElementCategory(tags);
       if (!category) continue;
 
       const provinceCode =
         normalizeProvinceCode(tags['addr:province'] || tags['addr:state'] || null) ?? fallbackProvince;
+      const accessInfo = extractAccessInfo(tags);
+      const feeInfo = extractFeeInfo(tags);
+      const seasonalInfo = extractSeasonalInfo(tags);
+      const amenityResult = buildAmenities(category, tags);
 
       locations.push({
         id: `osm-${el.type}-${el.id}`,
         name: defaultCategoryName(category, tags),
         category,
+        subcategory: resolveSubcategory(category, tags),
+        accessType: accessInfo.accessType,
+        accessRaw: accessInfo.accessRaw,
+        feeStatus: feeInfo.feeStatus,
+        feeRaw: feeInfo.feeRaw,
+        seasonalStatus: seasonalInfo.seasonalStatus,
+        seasonalRaw: seasonalInfo.seasonalRaw,
+        confirmedAttributes: amenityResult.confirmedAttributes,
+        inferredAttributes: amenityResult.inferredAttributes,
         coordinates: { lat, lng },
         provinceCode,
         municipality: tags['addr:city'] || tags['addr:town'] || tags['addr:village'] || null,
@@ -1268,7 +1666,7 @@ export class OverpassPoiProvider implements IHighwayServiceProvider {
           highwayRef: tags['highway:ref'] || tags.ref || null,
           junctionName: tags.junction_name || null,
         },
-        amenities: buildAmenities(category, tags),
+        amenities: amenityResult.amenities,
         verificationStatus: 'osm_verified',
         sourceLabel: 'OpenStreetMap (Live)',
         osmElementUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
@@ -1461,16 +1859,21 @@ export class OverpassPoiProvider implements IHighwayServiceProvider {
     const key = `bbox:${clamped.south.toFixed(2)},${clamped.west.toFixed(2)},${clamped.north.toFixed(2)},${clamped.east.toFixed(2)}`;
     const areaLabel = options?.areaLabel || `Viewport (${s}, ${w} → ${n}, ${e})`;
 
-    // Single compact query using global [bbox:...] and nw (nodes + ways) with quadtile ordering
+    // Single compact query covering all 16 categories + motorway junctions (nw for fast Overpass execution)
     const query = `
       [out:json][timeout:20][bbox:${s},${w},${n},${e}];
       (
-        nw["amenity"~"^(fuel|charging_station|toilets|restaurant|fast_food)$"];
+        nw["amenity"~"^(fuel|charging_station|toilets|restaurant|fast_food|drinking_water|shower)$"];
+        nw["amenity"="shelter"]["shelter_type"="picnic_shelter"];
+        nw["man_made"="water_tap"]["drinking_water"!~"^(no|false|0|unpotable|not_potable)$"];
         nw["highway"~"^(rest_area|services)$"];
-        nw["tourism"~"^(hotel|motel)$"];
+        nw["tourism"~"^(hotel|motel|picnic_site|viewpoint|attraction|camp_site|caravan_site)$"];
+        nw["leisure"~"^(picnic_table|beach_resort|playground|park|nature_reserve)$"];
+        nw["natural"="beach"];
+        nw["boundary"="national_park"];
         node["highway"="motorway_junction"];
       );
-      out center qt 100;
+      out center qt 220;
     `;
 
     return this.executeWithCacheAndQueue(key, areaLabel, query, options);
@@ -1528,33 +1931,43 @@ export class OverpassPoiProvider implements IHighwayServiceProvider {
     if (spanDeg <= 1.1) {
       const boxStr = `${bbox.south.toFixed(3)},${bbox.west.toFixed(3)},${bbox.north.toFixed(3)},${bbox.east.toFixed(3)}`;
       query = `
-        [out:json][timeout:15][bbox:${boxStr}];
+        [out:json][timeout:18][bbox:${boxStr}];
         (
-          nw["amenity"~"^(fuel|charging_station|toilets|restaurant|fast_food)$"];
+          nw["amenity"~"^(fuel|charging_station|toilets|restaurant|fast_food|drinking_water|shower)$"];
+          nw["amenity"="shelter"]["shelter_type"="picnic_shelter"];
+          nw["man_made"="water_tap"]["drinking_water"!~"^(no|false|0|unpotable|not_potable)$"];
           nw["highway"~"^(rest_area|services)$"];
-          nw["tourism"~"^(hotel|motel)$"];
+          nw["tourism"~"^(hotel|motel|picnic_site|viewpoint|attraction|camp_site|caravan_site)$"];
+          nw["leisure"~"^(picnic_table|beach_resort|playground|park|nature_reserve)$"];
+          nw["natural"="beach"];
+          nw["boundary"="national_park"];
           node["highway"="motorway_junction"];
         );
-        out center qt 120;
+        out center qt 220;
       `;
     } else {
       const aroundParts = sampled
         .map(
           (pt) => `
-          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["amenity"~"^(fuel|charging_station|toilets|restaurant|fast_food)$"];
+          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["amenity"~"^(fuel|charging_station|toilets|restaurant|fast_food|drinking_water|shower)$"];
+          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["amenity"="shelter"]["shelter_type"="picnic_shelter"];
+          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["man_made"="water_tap"]["drinking_water"!~"^(no|false|0|unpotable|not_potable)$"];
           nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["highway"~"^(rest_area|services)$"];
-          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["tourism"~"^(hotel|motel)$"];
+          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["tourism"~"^(hotel|motel|picnic_site|viewpoint|attraction|camp_site|caravan_site)$"];
+          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["leisure"~"^(picnic_table|beach_resort|playground|park|nature_reserve)$"];
+          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["natural"="beach"];
+          nw(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["boundary"="national_park"];
           node(around:${corridorMeters},${pt.lat.toFixed(3)},${pt.lng.toFixed(3)})["highway"="motorway_junction"];
         `
         )
         .join('\n');
 
       query = `
-        [out:json][timeout:18];
+        [out:json][timeout:20];
         (
           ${aroundParts}
         );
-        out center qt 140;
+        out center qt 240;
       `;
     }
 

@@ -44,7 +44,7 @@ export function CategoryFilterBar({
   onSelectCategory,
   counts,
 }: CategoryFilterBarProps) {
-  // Keep mobile filter strip scannable: always show the 7 core categories + any Phase 6 category with records (or currently active)
+  // Keep filter strip scannable: always show the 7 core categories + any outdoor category with records (or currently active)
   const visibleCategories = ORDERED_CATEGORIES.filter((cat) => {
     if (!counts) return true;
     if (CORE_CATEGORIES.has(cat)) return true;
@@ -56,18 +56,23 @@ export function CategoryFilterBar({
     <div
       role="group"
       aria-label="Filter highway services and outdoor stops by category"
-      className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+      className="flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-[var(--ra-border)]"
     >
       <button
         type="button"
         onClick={() => onSelectCategory('all')}
-        className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+        className={`min-h-[44px] pb-2.5 pt-1 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)] ${
           selectedCategory === 'all'
-            ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100 shadow-sm'
-            : 'bg-white/95 dark:bg-slate-900/95 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            ? 'border-[var(--ra-forest)] text-[var(--ra-ink)]'
+            : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
         }`}
       >
-        All{counts?.all !== undefined ? ` (${counts.all})` : ''}
+        All
+        {counts?.all !== undefined && (
+          <span className="ml-1.5 font-mono tabular-nums text-[11px] text-[var(--ra-ink-subtle)]">
+            {counts.all.toLocaleString()}
+          </span>
+        )}
       </button>
 
       {visibleCategories.map((category) => {
@@ -79,17 +84,19 @@ export function CategoryFilterBar({
             key={category}
             type="button"
             onClick={() => onSelectCategory(category)}
-            className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+            className={`min-h-[44px] pb-2.5 pt-1 text-xs sm:text-[13px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1.5 border-b-2 -mb-px transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ra-forest)] ${
               isActive
-                ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
-                : 'bg-white/95 dark:bg-slate-900/95 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                ? 'border-[var(--ra-forest)] text-[var(--ra-forest-text)] font-semibold'
+                : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
             }`}
           >
             <CategoryIcon category={category} className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {meta.shortLabel}
-              {count !== undefined ? ` (${count})` : ''}
-            </span>
+            <span>{meta.shortLabel}</span>
+            {count !== undefined && (
+              <span className="font-mono tabular-nums text-[11px] text-[var(--ra-ink-subtle)]">
+                {count.toLocaleString()}
+              </span>
+            )}
           </button>
         );
       })}

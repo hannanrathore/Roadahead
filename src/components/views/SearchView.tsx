@@ -1,4 +1,4 @@
-import { AlertCircle, Globe, Loader2, MapPin, Search as SearchIcon } from 'lucide-react';
+import { AlertCircle, ArrowRight, Globe, Loader2, MapPin, Search as SearchIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CANADIAN_REGIONS, REGION_BY_CODE } from '../../data/canadianRegions';
 import { osmGeocodingService } from '../../services/providers/osmGeocodingService';
@@ -92,39 +92,48 @@ export function SearchView({
   };
 
   return (
-    <div className="flex-1 h-[calc(100dvh-4rem)] lg:h-dvh overflow-y-auto bg-slate-50 dark:bg-slate-950">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-        <header className="space-y-1">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            Search Highway Services
+    <div className="flex-1 h-[calc(100dvh-4rem)] lg:h-dvh overflow-y-auto bg-[var(--ra-canvas)]">
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-8">
+        <header className="space-y-2.5 max-w-2xl">
+          <p className="text-xs font-medium text-[var(--ra-forest-text)] tracking-wide">
+            Across Canada · 10 provinces &amp; 3 territories
+          </p>
+          <h1
+            className="font-display text-3xl sm:text-4xl font-medium text-[var(--ra-ink)] leading-[1.1]"
+            style={{ textWrap: 'balance' }}
+          >
+            Search <span className="editorial-accent">Highway Services</span>
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Filter loaded stops or search any town, highway, or region across Canada.
+          <p className="text-sm sm:text-base text-[var(--ra-ink-muted)] leading-relaxed">
+            Filter loaded stops by name, highway, or exit — or search any Canadian town to jump the map.
           </p>
         </header>
 
-        {/* Search input & Canada-wide place lookup */}
-        <form onSubmit={handleSearchCanadaPlace} className="flex flex-col sm:flex-row gap-2.5">
+        {/* Elevated focused search bar */}
+        <form onSubmit={handleSearchCanadaPlace} className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <SearchIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <SearchIcon
+              className="w-4 h-4 text-[var(--ra-ink-subtle)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search fuel, exit number, highway, or Canadian town..."
               aria-label="Search highway services or Canadian towns"
-              className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              className="w-full min-h-[52px] pl-11 pr-4 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface)] text-sm sm:text-[15px] text-[var(--ra-ink)] placeholder:text-[var(--ra-ink-subtle)] shadow-[0_8px_24px_-16px_rgba(11,18,36,0.12)] focus:outline-none focus:ring-2 focus:ring-[var(--ra-forest)]"
             />
           </div>
           <button
             type="submit"
             disabled={isSearchingPlaces || query.trim().length < 2}
-            className="min-h-[46px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
+            className="min-h-[52px] px-6 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] disabled:bg-[var(--ra-sage-strong)] disabled:text-[var(--ra-ink-muted)] text-white text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
           >
             {isSearchingPlaces ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
             ) : (
-              <Globe className="w-4 h-4" />
+              <Globe className="w-4 h-4" aria-hidden="true" />
             )}
             <span>Find Place in Canada</span>
           </button>
@@ -132,43 +141,44 @@ export function SearchView({
 
         {/* Place search results */}
         {placeError && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">{placeError}</p>
+          <p className="text-xs text-[var(--ra-amber)]">{placeError}</p>
         )}
         {placeResults.length > 0 && (
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Jump Map to Canadian Location
+          <div className="border-t border-b border-[var(--ra-border)] py-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[var(--ra-ink)]">
+                Jump map to Canadian location
               </span>
               <button
                 type="button"
                 onClick={() => setPlaceResults([])}
-                className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                className="text-xs font-medium text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]"
               >
                 Dismiss
               </button>
             </div>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--ra-border-soft)]">
               {placeResults.map((place) => (
                 <button
                   key={place.id}
                   type="button"
                   onClick={() => onJumpToPlace(place)}
-                  className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                  className="w-full py-3.5 text-left flex items-center justify-between gap-3 hover:bg-[var(--ra-sage)]/60 transition-colors rounded-lg px-2 -mx-2"
                 >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <MapPin className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-3 min-w-0">
+                    <MapPin className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0 mt-0.5" aria-hidden="true" />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <p className="text-sm font-semibold text-[var(--ra-ink)] truncate">
                         {place.shortName}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-[var(--ra-ink-muted)] truncate">
                         {place.displayName}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
-                    Scan Area
+                  <span className="text-xs font-semibold text-[var(--ra-forest-text)] inline-flex items-center gap-1 shrink-0">
+                    <span>Scan Area</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </span>
                 </button>
               ))}
@@ -176,108 +186,107 @@ export function SearchView({
           </div>
         )}
 
-        {/* Province / Territory selector strip */}
-        <section aria-label="Province and territory filter" className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Province or Territory ({region ? region.name : 'Canada — Select region'})
-            </h2>
-          </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            <button
-              type="button"
-              onClick={() => onSelectRegion(null)}
-              className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
-                selectedRegion === null
-                  ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              Canada
-            </button>
-            {CANADIAN_REGIONS.map((item) => {
-              const isSelected = item.code === selectedRegion;
-              return (
-                <button
-                  key={item.code}
-                  type="button"
-                  onClick={() => onSelectRegion(item)}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
-                    isSelected
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-900 dark:border-slate-100'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {item.code} · {item.name}
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        {/* Underline region & category tabs */}
+        <div className="space-y-4">
+          <section aria-label="Province and territory filter" className="space-y-1">
+            <p className="text-xs text-[var(--ra-ink-subtle)]">
+              Region · <span className="text-[var(--ra-ink)] font-medium">{region ? region.name : 'All Canada'}</span>
+            </p>
+            <div className="flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-[var(--ra-border)]">
+              <button
+                type="button"
+                onClick={() => onSelectRegion(null)}
+                className={`min-h-[44px] pb-2.5 pt-1 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
+                  selectedRegion === null
+                    ? 'border-[var(--ra-ink)] text-[var(--ra-ink)]'
+                    : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)]'
+                }`}
+              >
+                Canada
+              </button>
+              {CANADIAN_REGIONS.map((item) => {
+                const isSelected = item.code === selectedRegion;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => onSelectRegion(item)}
+                    className={`min-h-[44px] pb-2.5 pt-1 text-xs sm:text-[13px] whitespace-nowrap shrink-0 border-b-2 -mb-px transition-colors ${
+                      isSelected
+                        ? 'border-[var(--ra-forest)] text-[var(--ra-forest-text)] font-semibold'
+                        : 'border-transparent text-[var(--ra-ink-muted)] hover:text-[var(--ra-ink)] font-medium'
+                    }`}
+                  >
+                    {item.name}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-        {/* Category Filter */}
-        <CategoryFilterBar
-          selectedCategory={selectedCategory}
-          onSelectCategory={onSelectCategory}
-        />
+          <CategoryFilterBar
+            selectedCategory={selectedCategory}
+            onSelectCategory={onSelectCategory}
+          />
+        </div>
 
-        {/* Results Card */}
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        {/* Open hairline results ledger */}
+        <section className="space-y-3">
+          <div className="pb-3 border-b border-[var(--ra-border)] flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-2.5 flex-wrap">
+              <h2 className="font-display text-xl font-medium text-[var(--ra-ink)]">
                 {servicesError && locations.length === 0 && !isLoadingServices
                   ? region
                     ? `Services Unavailable · ${region.name}`
                     : 'Services Unavailable'
                   : region
-                  ? `Services in ${region.name} (${filteredLocations.length})`
-                  : `Services (${filteredLocations.length})`}
+                  ? `${region.name} (${filteredLocations.length.toLocaleString()})`
+                  : `Results (${filteredLocations.length.toLocaleString()})`}
               </h2>
               {filteredLocations.some((l) => l.verificationStatus === 'osm_regional_snapshot') && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold">
-                  Regional OSM Snapshot
+                <span className="text-xs font-medium text-[var(--ra-forest-text)]">
+                  · Regional OSM Snapshot
                 </span>
               )}
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {region ? region.primaryHighways[0] : 'Select a province or city'}
+            <span className="text-xs text-[var(--ra-ink-subtle)]">
+              {region ? region.primaryHighways[0] : 'Select a province or search a city'}
             </span>
           </div>
 
           {isLoadingServices && filteredLocations.length === 0 ? (
-            <div className="py-12 flex flex-col items-center justify-center text-center">
-              <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mb-2" />
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            <div className="py-16 flex flex-col items-center justify-center text-center">
+              <Loader2 className="w-6 h-6 text-[var(--ra-forest-text)] animate-spin mb-3" aria-hidden="true" />
+              <p className="text-sm font-medium text-[var(--ra-ink)]">
                 Loading OpenStreetMap locations{region ? ` for ${region.name}` : ''}...
               </p>
             </div>
           ) : servicesError && filteredLocations.length === 0 ? (
-            <div className="py-10 px-4 text-center">
-              <AlertCircle className="w-7 h-7 text-amber-600 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <div className="py-14 px-4 text-center space-y-3">
+              <AlertCircle className="w-7 h-7 text-[var(--ra-amber)] mx-auto" aria-hidden="true" />
+              <p className="font-display text-lg font-medium text-[var(--ra-ink)]">
                 Unable to load services
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{servicesError}</p>
+              <p className="text-xs text-[var(--ra-ink-muted)] max-w-md mx-auto">{servicesError}</p>
               <button
                 type="button"
                 onClick={onRetryLoadServices}
-                className="mt-4 min-h-[44px] px-4 rounded-xl bg-emerald-700 text-white text-xs font-semibold"
+                className="min-h-[44px] px-6 rounded-lg bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold transition-colors"
               >
                 Retry
               </button>
             </div>
           ) : filteredLocations.length === 0 ? (
-            <div className="py-10 px-4 text-center">
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+            <div className="py-16 px-4 text-center space-y-2">
+              <p className="font-display text-xl font-medium text-[var(--ra-ink)]">
                 {region
                   ? 'No matching highway services'
                   : 'Select a province, territory, or Canadian town'}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-sm text-[var(--ra-ink-muted)] max-w-md mx-auto leading-relaxed">
                 {region
                   ? 'Clear the search filter or use "Find Place in Canada" above to inspect another corridor.'
-                  : 'Pick any of the 10 provinces or 3 territories above, or use "Find Place in Canada" to load live OpenStreetMap services.'}
+                  : 'Pick any region above, or search for a city or highway town to load roadside services.'}
               </p>
             </div>
           ) : (
@@ -291,15 +300,15 @@ export function SearchView({
                 />
               ))}
               {filteredLocations.length > visibleCount && (
-                <div className="p-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <span>
+                <div className="py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ra-ink-muted)]">
+                  <span className="font-mono tabular-nums">
                     Showing {visibleCount.toLocaleString()} of{' '}
                     {filteredLocations.length.toLocaleString()} matching stops
                   </span>
                   <button
                     type="button"
                     onClick={() => setVisibleCount((c) => c + 100)}
-                    className="min-h-[38px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="min-h-[42px] px-5 rounded-lg border border-[var(--ra-border)] bg-[var(--ra-surface)] font-semibold text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] transition-colors"
                   >
                     Show 100 more
                   </button>

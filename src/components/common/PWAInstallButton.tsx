@@ -18,7 +18,7 @@ export function PWAInstallButton({
   if (isInstalled) {
     if (!showFallbackStatus) return null;
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--ra-forest-soft)] text-[var(--ra-forest-text)] text-xs font-semibold">
         <CheckCircle2 className="w-3.5 h-3.5" />
         <span>Installed App (Standalone)</span>
       </span>
@@ -34,8 +34,8 @@ export function PWAInstallButton({
         data-testid="pwa-install-button"
         className={
           compact
-            ? 'min-h-[34px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
-            : 'min-h-[40px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors shadow-xs'
+            ? 'min-h-[36px] px-3 rounded-lg bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
+            : 'min-h-[42px] px-4 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors'
         }
       >
         <Download className="w-3.5 h-3.5" />
@@ -52,19 +52,19 @@ export function PWAInstallButton({
           type="button"
           onClick={() => setShowIOSGuide(true)}
           data-testid="pwa-ios-install-button"
-          className="min-h-[38px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="min-h-[40px] px-3.5 rounded-xl border border-[var(--ra-border)] bg-[var(--ra-surface)] text-xs font-semibold text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
         >
-          <Share className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+          <Share className="w-3.5 h-3.5 text-[var(--ra-forest-text)]" />
           <span>Install on iOS</span>
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-[700] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-3">
+          <div className="fixed inset-0 z-[700] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-sm rounded-2xl bg-[var(--ra-surface)] border border-[var(--ra-border)] p-5 shadow-2xl space-y-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  <Smartphone className="w-4 h-4 text-[var(--ra-forest-text)]" />
+                  <h3 className="font-display text-lg font-medium text-[var(--ra-ink)]">
                     Install RoadAhead on iPhone / iPad
                   </h3>
                 </div>
@@ -72,26 +72,26 @@ export function PWAInstallButton({
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="Close iOS install instructions"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="min-w-[38px] min-h-[38px] rounded-lg flex items-center justify-center text-[var(--ra-ink-subtle)] hover:bg-[var(--ra-sage)] transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-2 list-decimal pl-4 leading-relaxed">
+              <ol className="text-xs text-[var(--ra-ink-muted)] space-y-2 list-decimal pl-4 leading-relaxed">
                 <li>
-                  Open RoadAhead in <strong>Safari</strong> (iOS requires Safari for Home Screen installation).
+                  Open RoadAhead in <strong className="text-[var(--ra-ink)]">Safari</strong> (iOS requires Safari for Home Screen installation).
                 </li>
                 <li>
-                  Tap the <strong>Share</strong> icon in Safari&apos;s toolbar.
+                  Tap the <strong className="text-[var(--ra-ink)]">Share</strong> icon in Safari&apos;s toolbar.
                 </li>
                 <li>
-                  Scroll down and tap <strong>Add to Home Screen</strong>, then confirm <strong>Add</strong>.
+                  Scroll down and tap <strong className="text-[var(--ra-ink)]">Add to Home Screen</strong>, then confirm <strong className="text-[var(--ra-ink)]">Add</strong>.
                 </li>
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700"
+                className="w-full min-h-[42px] rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-xs font-semibold text-white transition-colors"
               >
                 Got it
               </button>
@@ -107,7 +107,7 @@ export function PWAInstallButton({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-medium">
+    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--ra-sage)] border border-[var(--ra-border-soft)] text-[var(--ra-ink-muted)] text-xs font-medium">
       <Smartphone className="w-3.5 h-3.5" />
       <span>Use browser menu → Install / Add to Home Screen</span>
     </span>

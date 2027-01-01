@@ -70,7 +70,7 @@ function createExitDivIcon(exit: HighwayExitNode): L.DivIcon {
   const label = exit.exitRef ? `Ex ${exit.exitRef}` : 'Exit';
   const el = document.createElement('div');
   el.style.cssText =
-    "padding:2px 6px;border-radius:6px;background:#065f46;color:#ffffff;border:1.5px solid #ffffff;box-shadow:0 2px 5px rgba(0,0,0,0.25);font-size:10px;font-weight:700;font-family:'JetBrains Mono',monospace;white-space:nowrap;text-align:center;";
+    "padding:2px 6px;border-radius:6px;background:#0B1224;color:#F8FAFC;border:1.5px solid #ffffff;box-shadow:0 2px 6px rgba(11,18,36,0.3);font-size:10px;font-weight:700;font-family:'JetBrains Mono',monospace;white-space:nowrap;text-align:center;";
   el.textContent = label;
   return L.divIcon({
     className: 'roadahead-marker-icon',
@@ -81,13 +81,13 @@ function createExitDivIcon(exit: HighwayExitNode): L.DivIcon {
 }
 
 function createEndpointIcon(kind: 'origin' | 'destination'): L.DivIcon {
-  const bg = kind === 'origin' ? '#0f172a' : '#059669';
+  const bg = kind === 'origin' ? '#0B1224' : '#2563EB';
   const label = kind === 'origin' ? 'A' : 'B';
   return L.divIcon({
     className: 'roadahead-marker-icon',
     iconSize: [30, 30],
     iconAnchor: [15, 15],
-    html: `<div style="width:30px;height:30px;border-radius:9999px;background:${bg};color:#fff;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;">${label}</div>`,
+    html: `<div style="width:30px;height:30px;border-radius:9999px;background:${bg};color:#FFFFFF;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(11,18,36,0.34);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;">${label}</div>`,
   });
 }
 
@@ -202,17 +202,17 @@ export function CanadaMap({
 
     // Outer casing for highway contrast
     L.polyline(latLngs, {
-      color: '#064e3b',
+      color: '#0B1224',
       weight: 8,
-      opacity: 0.35,
+      opacity: 0.34,
       lineJoin: 'round',
       lineCap: 'round',
     }).addTo(layer);
 
     const routeLine = L.polyline(latLngs, {
-      color: '#059669',
+      color: '#2563EB',
       weight: 4.5,
-      opacity: 0.95,
+      opacity: 0.96,
       lineJoin: 'round',
       lineCap: 'round',
     }).addTo(layer);
@@ -251,9 +251,9 @@ export function CanadaMap({
       if (userLocation.accuracyMeters) {
         L.circle([lat, lng], {
           radius: Math.min(userLocation.accuracyMeters, 2500),
-          color: '#0284c7',
-          fillColor: '#0ea5e9',
-          fillOpacity: 0.14,
+          color: '#2563EB',
+          fillColor: '#60A5FA',
+          fillOpacity: 0.16,
           weight: 1,
         }).addTo(layer);
       }
@@ -262,7 +262,7 @@ export function CanadaMap({
         className: 'roadahead-marker-icon',
         iconSize: [20, 20],
         iconAnchor: [10, 10],
-        html: `<div style="width:20px;height:20px;border-radius:9999px;background:#0284c7;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(2,132,199,0.5);"></div>`,
+        html: `<div style="width:20px;height:20px;border-radius:9999px;background:#2563EB;border:3px solid #ffffff;box-shadow:0 2px 10px rgba(37,99,235,0.45);"></div>`,
       });
 
       L.marker([lat, lng], { icon: userIcon })
@@ -353,7 +353,7 @@ export function CanadaMap({
   };
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-slate-200 dark:bg-slate-900">
+    <div className="relative w-full h-full overflow-hidden bg-[#E7E5DD] dark:bg-[#0F1412]">
       <div
         ref={mapContainerRef}
         className="w-full h-full"
@@ -374,9 +374,9 @@ export function CanadaMap({
           }}
           title="Reset map to Canada Overview"
           aria-label="Canada Overview"
-          className="min-h-[44px] px-3.5 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-md flex items-center gap-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors active:scale-95 whitespace-nowrap"
+          className="min-h-[44px] px-3.5 rounded-xl bg-[var(--ra-surface)]/95 backdrop-blur-md text-[var(--ra-ink)] border border-[var(--ra-border)] shadow-md flex items-center gap-2 text-xs font-semibold hover:bg-[var(--ra-sage)] transition-colors active:scale-95 whitespace-nowrap"
         >
-          <Compass className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+          <Compass className="w-4 h-4 text-[var(--ra-forest-text)] shrink-0" />
           <span>Canada Overview</span>
         </button>
       </div>
@@ -390,20 +390,20 @@ export function CanadaMap({
           aria-label="Use my current location"
           className={`w-11 h-11 rounded-xl flex items-center justify-center shadow-md border transition-colors active:scale-95 ${
             userLocation.status === 'granted' && !userLocation.isOutsideCanada
-              ? 'bg-sky-600 text-white border-sky-500'
-              : 'bg-white/95 dark:bg-slate-900/95 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+              ? 'bg-[var(--ra-teal)] text-white border-[var(--ra-teal)]'
+              : 'bg-[var(--ra-surface)]/95 text-[var(--ra-ink)] border-[var(--ra-border)] hover:bg-[var(--ra-sage)]'
           }`}
         >
           <LocateFixed className="w-5 h-5" />
         </button>
 
-        <div className="flex flex-col rounded-xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 shadow-md overflow-hidden">
+        <div className="flex flex-col rounded-xl bg-[var(--ra-surface)]/95 border border-[var(--ra-border)] shadow-md overflow-hidden">
           <button
             type="button"
             onClick={handleZoomIn}
             title="Zoom in"
             aria-label="Zoom in"
-            className="w-11 h-11 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-200 dark:border-slate-700 transition-colors"
+            className="w-11 h-11 flex items-center justify-center text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] border-b border-[var(--ra-border-soft)] transition-colors"
           >
             <Plus className="w-5 h-5" />
           </button>
@@ -412,7 +412,7 @@ export function CanadaMap({
             onClick={handleZoomOut}
             title="Zoom out"
             aria-label="Zoom out"
-            className="w-11 h-11 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            className="w-11 h-11 flex items-center justify-center text-[var(--ra-ink)] hover:bg-[var(--ra-sage)] transition-colors"
           >
             <Minus className="w-5 h-5" />
           </button>
@@ -423,7 +423,7 @@ export function CanadaMap({
             type="button"
             onClick={handleSearchCurrentView}
             title="Scan highway services in visible map center"
-            className="px-2.5 min-h-[44px] rounded-xl bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-md text-[11px] font-semibold tracking-tight hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            className="px-2.5 min-h-[44px] rounded-xl bg-[var(--ra-surface)]/95 text-[var(--ra-ink)] border border-[var(--ra-border)] shadow-md text-[11px] font-semibold tracking-tight hover:bg-[var(--ra-sage)] transition-colors whitespace-nowrap"
           >
             Scan Area
           </button>

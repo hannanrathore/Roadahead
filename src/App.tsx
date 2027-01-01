@@ -903,7 +903,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-dvh w-full flex flex-col lg:flex-row bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-dvh w-full flex flex-col lg:flex-row bg-[var(--ra-canvas)] text-[var(--ra-ink)]">
       <BottomNav
         activeTab={activeTab}
         savedCount={savedLocations.length + savedRoutes.length}
@@ -1038,16 +1038,16 @@ export default function App() {
 
             {/* Polite non-blocking geolocation prompt on Map view */}
             {showLocationBanner && (
-              <div className="fixed bottom-[220px] lg:bottom-6 left-3 right-3 lg:left-auto lg:right-16 lg:w-96 z-[455] p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-between gap-2.5">
+              <div className="fixed bottom-[220px] lg:bottom-6 left-3 right-3 lg:left-auto lg:right-16 lg:w-96 z-[455] p-3 rounded-2xl bg-[var(--ra-surface)]/95 backdrop-blur-md border border-[var(--ra-border)] shadow-lg flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-sky-600/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-xl bg-[var(--ra-teal-soft)] text-[var(--ra-forest-text)] flex items-center justify-center shrink-0">
                     <LocateFixed className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    <p className="text-xs font-semibold text-[var(--ra-ink)] truncate">
                       Show stops near you
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    <p className="text-[11px] text-[var(--ra-ink-muted)] truncate">
                       Allow GPS to locate your Canadian highway corridor
                     </p>
                   </div>
@@ -1056,7 +1056,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleRequestUserLocation}
-                    className="min-h-[36px] px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold whitespace-nowrap"
+                    className="min-h-[38px] px-3 rounded-xl bg-[var(--ra-forest)] hover:bg-[var(--ra-forest-hover)] text-white text-xs font-semibold whitespace-nowrap transition-colors"
                   >
                     Allow
                   </button>
@@ -1064,7 +1064,7 @@ export default function App() {
                     type="button"
                     onClick={() => setLocationPromptDismissed(true)}
                     aria-label="Dismiss location prompt"
-                    className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="min-w-[38px] min-h-[38px] rounded-xl flex items-center justify-center text-[var(--ra-ink-subtle)] hover:bg-[var(--ra-sage)] transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1074,12 +1074,12 @@ export default function App() {
 
             {/* Notice when explicit GPS location is outside Canada */}
             {showOutsideCanadaNotice && (
-              <div className="fixed bottom-[220px] lg:bottom-6 left-3 right-3 lg:left-auto lg:right-16 lg:w-96 z-[455] p-3 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-amber-300 dark:border-amber-700 shadow-lg flex items-start justify-between gap-2.5">
+              <div className="fixed bottom-[220px] lg:bottom-6 left-3 right-3 lg:left-auto lg:right-16 lg:w-96 z-[455] p-3 rounded-2xl bg-[var(--ra-surface)]/95 backdrop-blur-md border border-[#D4A76A] dark:border-[#7A5424] shadow-lg flex items-start justify-between gap-2.5">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <p className="text-xs font-semibold text-[var(--ra-ink)]">
                     Your location is outside Canada
                   </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-[var(--ra-ink-muted)] mt-0.5">
                     RoadAhead stays focused on Canada. Select any province, territory, or route to explore Canadian highways.
                   </p>
                 </div>
@@ -1087,7 +1087,7 @@ export default function App() {
                   type="button"
                   onClick={() => setOutsideCanadaDismissed(true)}
                   aria-label="Dismiss outside Canada notice"
-                  className="min-w-[36px] min-h-[36px] rounded-xl flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                  className="min-w-[38px] min-h-[38px] rounded-xl flex items-center justify-center text-[var(--ra-ink-subtle)] hover:bg-[var(--ra-sage)] shrink-0 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>

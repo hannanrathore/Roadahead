@@ -27,7 +27,7 @@ export function ServiceListItem({
     : location.routeProgressKm !== undefined
     ? `${formatDistance(location.routeProgressKm, distanceUnit)} along route`
     : location.distanceFromReferenceKm !== undefined
-    ? `${formatDistance(location.distanceFromReferenceKm, distanceUnit)} away`
+    ? `${formatDistance(location.distanceFromReferenceKm, distanceUnit)}`
     : null;
 
   const exitDisplay = ri
@@ -68,179 +68,128 @@ export function ServiceListItem({
     subcategoryLabel ?? meta.shortLabel,
     highwayLabel,
     exitDisplay,
-    location.provinceCode,
+    location.municipality || location.provinceCode,
   ].filter(Boolean);
 
   const detourToneClass = !ri
     ? ''
-    : ri.relevanceTier === 'direct_highway' || ri.accessStatus === 'direct'
-    ? 'text-emerald-700 dark:text-emerald-400'
-    : ri.relevanceTier === 'exit_associated'
-    ? 'text-sky-700 dark:text-sky-400'
+    : ri.relevanceTier === 'direct_highway' ||
+      ri.accessStatus === 'direct' ||
+      ri.relevanceTier === 'exit_associated'
+    ? 'text-[var(--ra-forest-text)]'
     : ri.relevanceTier === 'too_far' ||
       ri.relevanceTier === 'unknown_access' ||
       ri.detourCategory === 'significant_detour' ||
       ri.detourCategory === 'unknown_access'
-    ? 'text-amber-700 dark:text-amber-400'
-    : 'text-slate-600 dark:text-slate-300';
+    ? 'text-[var(--ra-amber)]'
+    : 'text-[var(--ra-ink-muted)]';
 
-  const accessText =
-    location.accessType === 'private'
-      ? 'Private'
-      : location.accessType === 'restricted'
-      ? 'Restricted'
-      : location.accessType === 'customers'
-      ? 'Customers only'
-      : location.accessType === 'public'
-      ? 'Public'
-      : null;
+  const detailTokens: string[] = [];
+  if (location.accessType === 'private') detailTokens.push('Private');
+  else if (location.accessType === 'restricted') detailTokens.push('Restricted');
+  else if (location.accessType === 'customers') detailTokens.push('Customers only');
+  else if (location.accessType === 'public') detailTokens.push('Public');
 
-  const feeText =
-    location.feeStatus === 'free' ? 'Free' : location.feeStatus === 'paid' ? 'Paid' : null;
+  if (location.feeStatus === 'free') detailTokens.push('Free');
+  else if (location.feeStatus === 'paid') detailTokens.push('Paid');
 
-  const seasonalText =
-    location.seasonalStatus === 'seasonal'
-      ? 'Seasonal'
-      : location.seasonalStatus === 'year_round'
-      ? 'Year-round'
-      : null;
+  if (location.seasonalStatus === 'seasonal') detailTokens.push('Seasonal');
+  else if (location.seasonalStatus === 'year_round') detailTokens.push('Year-round');
+
+  if (location.amenities.washrooms === 'available' && location.category !== 'washroom') {
+    detailTokens.push('Washrooms');
+  }
+  if (location.amenities.drinkingWater === 'available' && location.category !== 'drinking_water') {
+    detailTokens.push('Water');
+  }
+  if (location.amenities.showers === 'available' && location.category !== 'shower') {
+    detailTokens.push('Showers');
+  }
+  if (location.amenities.diesel === 'available') {
+    detailTokens.push('Diesel');
+  }
+  if (location.amenities.evCharging === 'available' && location.category !== 'ev_charging') {
+    detailTokens.push('EV');
+  }
+  if (location.amenities.open24Hours === 'available') {
+    detailTokens.push('24/7');
+  }
 
   return (
     <button
       type="button"
       onClick={() => onSelect(location)}
-      className={`w-full text-left px-4 py-3.5 flex items-center gap-3.5 transition-colors border-b border-slate-100 dark:border-slate-800/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 ${
+      className={`w-full text-left px-4 py-4 flex items-center gap-3.5 transition-colors border-b border-[var(--ra-border-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ra-forest)] ${
         isSelected
-          ? 'bg-emerald-50/70 dark:bg-emerald-950/30'
-          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 active:bg-slate-100 dark:active:bg-slate-800'
+          ? 'bg-[var(--ra-forest-soft)]'
+          : 'hover:bg-[var(--ra-sage)]/65 active:bg-[var(--ra-sage)]'
       }`}
     >
       <div
-        className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center ${meta.bgClass} ${meta.textClass}`}
+        className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center ${meta.bgClass} ${meta.textClass}`}
       >
-        <CategoryIcon category={location.category} className="w-5 h-5" />
+        <CategoryIcon category={location.category} className="w-[18px] h-[18px]" />
       </div>
 
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex items-baseline justify-between gap-2.5">
+          <h3 className="text-[14px] sm:text-[15px] font-semibold text-[var(--ra-ink)] truncate">
             {location.name}
           </h3>
           {distanceValue && (
-            <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap shrink-0">
+            <span className="text-xs font-mono tabular-nums font-semibold text-[var(--ra-forest-text)] whitespace-nowrap shrink-0">
               {distanceValue}
             </span>
           )}
         </div>
 
-        <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 truncate">
+        <p className="text-xs text-[var(--ra-ink-muted)] truncate">
           {secondaryParts.join(' · ')}
         </p>
 
         {ri && (
-          <p className="text-[11px] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <p className="text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pt-0.5">
             <span className={`font-semibold ${detourToneClass}`}>
               {ri.detourLabel}
             </span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-            <span className="font-mono text-slate-500 dark:text-slate-400">
+            <span aria-hidden="true" className="text-[var(--ra-ink-subtle)]">·</span>
+            <span className="font-mono tabular-nums text-[var(--ra-ink-subtle)]">
               {Math.round(ri.routeProgressPercent)}% ·{' '}
               {formatDistance(ri.distanceRemainingKm, distanceUnit)} left
             </span>
           </p>
         )}
 
-        <div className="flex items-center gap-1.5 mt-1 text-[11px] flex-wrap">
+        <div className="flex items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px] flex-wrap">
           {isSample ? (
-            <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--ra-amber)]">
               <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
               Unverified (Sample preview)
             </span>
           ) : isRegionalSnapshot ? (
-            <span className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-sky-400">
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--ra-forest-text)]">
               <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
-              OpenStreetMap
-              {location.snapshotDate ? ` · ${location.snapshotDate}` : ''}
+              OSM{location.snapshotDate ? ` · ${location.snapshotDate}` : ''}
             </span>
           ) : isCached ? (
-            <span className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400">
-              <CheckCircle2 className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
-              Cached · OpenStreetMap
+            <span className="inline-flex items-center gap-1 text-[var(--ra-ink-subtle)]">
+              Cached · OSM
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400">
-              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
-              OpenStreetMap (Live)
+            <span className="inline-flex items-center gap-1 text-[var(--ra-ink-subtle)]">
+              OSM (Live)
             </span>
           )}
-          {accessText && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span
-                className={
-                  location.accessType === 'private' || location.accessType === 'restricted'
-                    ? 'font-semibold text-amber-700 dark:text-amber-400'
-                    : location.accessType === 'customers'
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-emerald-700 dark:text-emerald-400'
-                }
-              >
-                {accessText}
-              </span>
-            </>
-          )}
-          {feeText && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-600 dark:text-slate-300">{feeText}</span>
-            </>
-          )}
-          {seasonalText && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-400">{seasonalText}</span>
-            </>
-          )}
-          {location.amenities.washrooms === 'available' && location.category !== 'washroom' && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-400">Washrooms</span>
-            </>
-          )}
-          {location.amenities.drinkingWater === 'available' && location.category !== 'drinking_water' && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-400">Water</span>
-            </>
-          )}
-          {location.amenities.showers === 'available' && location.category !== 'shower' && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-400">Showers</span>
-            </>
-          )}
-          {location.amenities.diesel === 'available' && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-400">Diesel</span>
-            </>
-          )}
-          {location.amenities.evCharging === 'available' && location.category !== 'ev_charging' && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-400">EV</span>
-            </>
-          )}
-          {location.amenities.open24Hours === 'available' && (
-            <>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-slate-500 dark:text-slate-400">24/7</span>
-            </>
+
+          {detailTokens.length > 0 && (
+            <span className="text-[var(--ra-ink-subtle)] truncate">
+              · {detailTokens.join(' · ')}
+            </span>
           )}
         </div>
       </div>
 
-      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+      <ChevronRight className="w-4 h-4 text-[var(--ra-ink-subtle)] shrink-0" aria-hidden="true" />
     </button>
   );
 }
