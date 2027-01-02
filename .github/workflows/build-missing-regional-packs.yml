@@ -29,11 +29,14 @@ jobs:
 
     env:
       REGION: ${{ inputs.region }}
-      WORK_DIR: ${{ runner.temp }}/roadahead-pack-work
 
     steps:
       - name: Guard allowed region input
         run: |
+          WORK_DIR="$RUNNER_TEMP/roadahead-pack-work"
+          mkdir -p "${WORK_DIR}"
+          echo "WORK_DIR=${WORK_DIR}" >> "${GITHUB_ENV}"
+
           case "${REGION}" in
             ON|QC|BC)
               echo "Selected single region: ${REGION}"
@@ -243,4 +246,4 @@ jobs:
 
       - name: Clean up PBF, indexes, and temporary extraction files
         if: always()
-        run: rm -rf "${WORK_DIR}"
+        run: rm -rf "${WORK_DIR:-$RUNNER_TEMP/roadahead-pack-work}"
