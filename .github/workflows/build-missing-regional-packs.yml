@@ -7,10 +7,11 @@ on:
         description: 'Single Canadian province to build (ON, QC, or BC)'
         required: true
         type: choice
+        default: 'BC'
         options:
-          - ON
-          - QC
-          - BC
+          - 'ON'
+          - 'QC'
+          - 'BC'
 
 permissions:
   contents: read
